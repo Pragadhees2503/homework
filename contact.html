@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Contact Us — Shri Hari Sweets</title>
+  <meta name="description" content="Visit Shri Hari Sweets at Keeranatham &amp; Village Nagar or call us at 9442786250.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Contact Shri Hari Sweets">
+  <meta property="og:image" content="assets/images/logo.jpg">
+  <link rel="icon" type="image/jpeg" href="assets/images/logo.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css?v=6">
+</head>
+<body>
+  <div id="headerRoot"></div>
+
+  <section class="page-hero-strip">
+    <div class="container">
+      <div class="breadcrumb"><a href="index.html">Home</a> / <span>Contact</span></div>
+      <div class="section-title-wrap" id="contactTitleWrap"></div>
+      <p class="section-subtitle">Questions about orders, bulk gifting, or store timings? We'd love to hear from you.</p>
+    </div>
+  </section>
+
+  <section class="section-white">
+    <div class="container">
+      <div class="content-grid-2">
+        <div class="cream-card">
+          <h2 style="font-family:var(--font-serif);font-size:1.55rem;margin-bottom:14px;">Visit or Reach Shri Hari Sweets</h2>
+          <p style="font-size:0.9rem;color:var(--ink-body);margin-bottom:18px;">Crafting fresh pure-ghee sweets and crispy groundnut-oil savouries daily since 1999.</p>
+          <div style="display:flex;flex-direction:column;gap:13px;font-size:0.9rem;">
+            <div><strong>Main Store:</strong> Keeranatham, Coimbatore</div>
+            <div><strong>Branch Store:</strong> Village Nagar Branch</div>
+            <div><strong>Store Hours:</strong> Daily, 8:00 AM – 9:30 PM</div>
+            <div><strong>Phone &amp; WhatsApp:</strong> <a href="tel:+919442786250" style="color:var(--green-primary);font-weight:700;">+91 94427 86250</a></div>
+            <div><strong>Local Delivery:</strong> Available via Swiggy, Zomato &amp; Direct WhatsApp</div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:20px;">
+            <a href="https://wa.me/919442786250?text=Hello%20Shri%20Hari%20Sweets!" target="_blank" rel="noopener" class="btn-primary-green">Chat on WhatsApp</a>
+            <a href="https://www.google.com/maps/search/?api=1&query=Shri+Hari+Sweets+Keeranatham+Coimbatore" target="_blank" rel="noopener" class="btn-yellow">View on Google Maps</a>
+          </div>
+        </div>
+        <div class="cream-card" style="background:#FFFFFF;">
+          <h2 style="font-family:var(--font-serif);font-size:1.55rem;margin-bottom:14px;">Send Us a Message</h2>
+          <form id="contactForm">
+            <div class="form-group">
+              <label>Full Name</label>
+              <input type="text" id="contactName" required placeholder="Your name">
+            </div>
+            <div class="form-group">
+              <label>Phone Number</label>
+              <input type="tel" id="contactPhone" required placeholder="Your mobile number">
+            </div>
+            <div class="form-group">
+              <label>Message</label>
+              <textarea id="contactMsg" rows="4" required placeholder="How can we help you?"></textarea>
+            </div>
+            <button type="submit" class="btn-primary-green" style="width:100%;">Send Message</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="footerRoot"></div>
+
+  <script src="js/data.js?v=6"></script>
+  <script src="js/app.js?v=6"></script>
+  <script>
+    (function () {
+      const UI = window.ShriHariUI;
+      UI.renderSharedChrome("contact");
+      document.getElementById("contactTitleWrap").innerHTML = `${UI.getOrnamentSVG()}<h1 class="section-title">Contact Us</h1>${UI.getOrnamentSVG()}`;
+
+      document.getElementById("contactForm").onsubmit = async (e) => {
+        e.preventDefault();
+        const name = document.getElementById("contactName").value.trim();
+        const phone = document.getElementById("contactPhone").value.trim();
+        const msg = document.getElementById("contactMsg").value.trim();
+        try {
+          await UI.apiFetch("/inquiries/contact", {
+            method: "POST",
+            body: JSON.stringify({ name, phone, message: msg })
+          });
+          e.target.reset();
+          UI.showToast("Message sent! We will get back to you shortly.");
+        } catch (err) {
+          UI.showToast(err.message || "Could not send message.");
+        }
+      };
+    })();
+  </script>
+</body>
+</html>

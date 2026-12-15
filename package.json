@@ -1,0 +1,17 @@
+{
+  "name": "shri-hari-sweets",
+  "version": "1.0.0",
+  "description": "Shri Hari Sweets full-stack storefront with versioned REST API, SQLite schema, authentication, RBAC, pagination, and rate limiting",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node tests/api.test.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "jsonwebtoken": "^9.0.2"
+  }
+}

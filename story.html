@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Shri Hari Story — Since 1999</title>
+  <meta name="description" content="Discover the heritage of Shri Hari Sweets since 1999 — pure A2 cow ghee sweets and groundnut oil savouries.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Shri Hari Story — Since 1999">
+  <meta property="og:image" content="assets/images/story-sweets.jpg">
+  <link rel="icon" type="image/jpeg" href="assets/images/logo.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css?v=6">
+</head>
+<body>
+  <div id="headerRoot"></div>
+
+  <section class="page-hero-strip">
+    <div class="container">
+      <div class="breadcrumb"><a href="index.html">Home</a> / <span>Shri Hari Story</span></div>
+      <div class="section-title-wrap" id="storyTitleWrap"></div>
+      <p class="section-subtitle">Rich. Rooted. Reimagined — crafting authentic Indian sweets since 1999.</p>
+    </div>
+  </section>
+
+  <section class="section-white">
+    <div class="container">
+      <div class="content-grid-2" style="align-items:center;">
+        <div class="heritage-showcase-banner" style="max-height:none;">
+          <img src="assets/images/story-sweets.jpg" alt="Shri Hari Heritage Assortment">
+        </div>
+        <div>
+          <span class="blog-tag">Our Heritage</span>
+          <h2 class="section-title" style="margin:8px 0 16px;">From a Neighbourhood Kitchen to Homes Worldwide</h2>
+          <p style="color:var(--ink-body);margin-bottom:14px;">Founded in 1999, Shri Hari Sweets began with one promise: never compromise on purity. Every batch of Mysore Pak, Laddu, and Murukku is prepared fresh each morning with pure A2 cow ghee and cold-pressed groundnut oil.</p>
+          <p style="color:var(--ink-body);margin-bottom:22px;">Today, while our kitchens follow time-honoured family recipes, our lab-tested quality standards and airtight festive packaging ensure every sweet arrives just as fresh as it left the karahi.</p>
+          <a href="category.html" class="btn-primary-green">Explore Our Sweets</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="footerRoot"></div>
+
+  <script src="js/data.js?v=6"></script>
+  <script src="js/app.js?v=6"></script>
+  <script>
+    (function () {
+      const UI = window.ShriHariUI;
+      UI.renderSharedChrome("story");
+      document.getElementById("storyTitleWrap").innerHTML = `${UI.getOrnamentSVG()}<h1 class="section-title">The Shri Hari Story</h1>${UI.getOrnamentSVG()}`;
+    })();
+  </script>
+</body>
+</html>

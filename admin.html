@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Store Dashboard — Shri Hari Sweets</title>
+  <link rel="icon" type="image/jpeg" href="assets/images/logo.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css?v=6">
+</head>
+<body>
+  <div id="headerRoot"></div>
+
+  <section class="page-hero-strip">
+    <div class="container">
+      <div class="breadcrumb"><a href="index.html">Home</a> / <span>Store Dashboard</span></div>
+      <div class="section-title-wrap" id="adminTitleWrap"></div>
+      <p class="section-subtitle" id="adminSubtitle">Manage orders, sweets catalog, gifting inquiries, and messages.</p>
+    </div>
+  </section>
+
+  <section class="section-white">
+    <div class="container" id="adminRoot"></div>
+  </section>
+
+  <div id="footerRoot"></div>
+
+  <script src="js/data.js?v=6"></script>
+  <script src="js/app.js?v=6"></script>
+  <script>
+    (function () {
+      const UI = window.ShriHariUI;
+      UI.renderSharedChrome("");
+      document.getElementById("adminTitleWrap").innerHTML = `${UI.getOrnamentSVG()}<h1 class="section-title">Store Management</h1>${UI.getOrnamentSVG()}`;
+
+      const root = document.getElementById("adminRoot");
+      const auth = UI.getAuth();
+
+      if (!auth.token || !auth.user || !["admin", "staff"].includes(auth.user.role)) {
+        root.innerHTML = `
+          <div class="cream-card" style="max-width:520px;margin:0 auto;text-align:center;">
+            <h2 style="font-family:var(--font-serif);font-size:1.5rem;margin-bottom:10px;">Staff or Owner Sign-In Required</h2>
+            <p style="font-size:0.9rem;color:var(--ink-body);margin-bottom:18px;">
+              This page is protected by Role-Based Access Control (RBAC). Sign in with an <strong>admin</strong> or <strong>staff</strong> account to manage orders and catalog items.
+            </p>
+            <button type="button" id="openAdminLoginBtn" class="btn-primary-green">Sign In</button>
+          </div>
+        `;
+        document.getElementById("openAdminLoginBtn").onclick = UI.openAccountModal;
+        return;
+      }
+
+      document.getElementById("adminSubtitle").textContent =
+        `Signed in as ${auth.user.name} (${auth.user.role.toUpperCase()}) • Keeranatham & Village Nagar`;
+
+      let activeTab = "orders";
+      let ordersPage = 1;
+
+      function renderTabs() {
+        root.innerHTML = `
+          <div class="filter-toolbar">
+            <div class="filter-chips">
+              <button class="filter-chip ${activeTab === "orders" ? "active" : ""}" data-tab="orders">Orders</button>
+              <button class="filter-chip ${activeTab === "products" ? "active" : ""}" data-tab="products">Products (${auth.user.role === "admin" ? "Owner CRUD" : "View Only"})</button>
+              <button class="filter-chip ${activeTab === "inquiries" ? "active" : ""}" data-tab="inquiries">Gifting &amp; Messages</button>
+            </div>
+            <button type="button" id="adminSignOutBtn" class="filter-chip">Sign Out</button>
+          </div>
+          <div id="adminTabContent">Loading...</div>
+        `;
+        document.getElementById("adminSignOutBtn").onclick = () => UI.signOut({ redirectHome: true });
+        root.querySelectorAll("[data-tab]").forEach((btn) => {
+          btn.onclick = () => {
+            activeTab = btn.dataset.tab;
+            renderTabs();
+          };
+        });
+        loadTab();
+      }
+
+      async function loadTab() {
+        const box = document.getElementById("adminTabContent");
+        try {
+          if (activeTab === "orders") {
+            const res = await UI.apiFetch(`/orders?page=${ordersPage}&limit=10`);
+            if (!res.data.length) {
+              box.innerHTML = `<p style="padding:30px;text-align:center;color:var(--ink-muted);">No orders placed yet.</p>`;
+              return;
+            }
+            box.innerHTML = `
+              <div class="admin-table-wrap">
+                <table class="admin-table">
+                  <thead>
+                    <tr>
+                      <th>Order Code</th>
+                      <th>Customer</th>
+                      <th>Items</th>
+                      <th>Total</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${res.data.map((o) => `
+                      <tr>
+                        <td><strong>${o.order_code}</strong><br><small>${o.created_at}</small></td>
+                        <td>${o.customer_name}<br><small>${o.customer_phone}</small>${o.delivery_address ? `<br><small>${o.delivery_address}</small>` : ""}</td>
+                        <td>${o.items.map((i) => `${i.product_name} (${i.variant_label}) × ${i.qty}`).join("<br>")}</td>
+                        <td><strong>${UI.formatPrice(o.total_inr)}</strong></td>
+                        <td>
+                          <select class="sort-select order-status-sel" data-order-id="${o.id}">
+                            ${["pending", "preparing", "dispatched", "delivered", "cancelled"].map((st) => `
+                              <option value="${st}" ${o.status === st ? "selected" : ""}>${st}</option>
+                            `).join("")}
+                          </select>
+                        </td>
+                      </tr>
+                    `).join("")}
+                  </tbody>
+                </table>
+              </div>
+              <div class="pagination-bar" style="margin-top:20px;">
+                <button class="page-btn" id="ordPrev" ${res.pagination.hasPrev ? "" : "disabled"}>← Prev</button>
+                <span class="pagination-info">Page ${res.pagination.page} of ${res.pagination.totalPages} (${res.pagination.total} orders)</span>
+                <button class="page-btn" id="ordNext" ${res.pagination.hasNext ? "" : "disabled"}>Next →</button>
+              </div>
+            `;
+            document.getElementById("ordPrev").onclick = () => { ordersPage--; loadTab(); };
+            document.getElementById("ordNext").onclick = () => { ordersPage++; loadTab(); };
+            box.querySelectorAll(".order-status-sel").forEach((sel) => {
+              sel.onchange = async () => {
+                await UI.apiFetch(`/orders/${sel.dataset.orderId}/status`, {
+                  method: "PATCH",
+                  body: JSON.stringify({ status: sel.value })
+                });
+                UI.showToast("Order status updated!");
+              };
+            });
+          } else if (activeTab === "products") {
+            const res = await UI.apiFetch("/products?limit=50");
+            const isAdmin = auth.user.role === "admin";
+            box.innerHTML = `
+              ${isAdmin ? `
+                <div class="cream-card" style="margin-bottom:24px;">
+                  <h3 style="font-family:var(--font-serif);margin-bottom:12px;">Add New Sweet / Savoury (Admin Only)</h3>
+                  <form id="addProdForm" class="content-grid-2" style="gap:14px;">
+                    <div class="form-group" style="margin:0;"><label>Name</label><input id="npName" required placeholder="e.g. Cashew Halwa"></div>
+                    <div class="form-group" style="margin:0;"><label>Category</label>
+                      <select id="npCat">${UI.DATA.categories.filter((c) => !c.is99).map((c) => `<option value="${c.id}">${c.name}</option>`).join("")}</select>
+                    </div>
+                    <div class="form-group" style="margin:0;"><label>Pack Weight</label><input id="npWeight" value="250 G" required></div>
+                    <div class="form-group" style="margin:0;"><label>Price (INR)</label><input id="npPrice" type="number" min="10" value="240" required></div>
+                    <div class="form-group" style="margin:0;grid-column:1/-1;"><label>Description</label><input id="npDesc" required placeholder="Short appetizing description"></div>
+                    <div class="form-group" style="margin:0;grid-column:1/-1;"><label>Ingredients</label><input id="npIng" required placeholder="e.g. Cashews, Pure Ghee, Sugar"></div>
+                    <button type="submit" class="btn-primary-green" style="grid-column:1/-1;">Create Product</button>
+                  </form>
+                </div>
+              ` : `<p style="margin-bottom:16px;color:var(--ink-muted);font-size:0.88rem;">Staff accounts can view catalog items; creating or deleting products requires the <strong>admin</strong> role.</p>`}
+              <div class="admin-table-wrap">
+                <table class="admin-table">
+                  <thead><tr><th>Product</th><th>Category</th><th>Base Price</th><th>Action</th></tr></thead>
+                  <tbody>
+                    ${res.data.map((p) => `
+                      <tr>
+                        <td><strong>${p.name}</strong></td>
+                        <td>${p.category}</td>
+                        <td>${UI.formatPrice(p.variants[0].price)} (${p.variants[0].label})</td>
+                        <td>${isAdmin ? `<button class="remove-item-btn del-prod-btn" data-id="${p.id}">Archive</button>` : "View Only"}</td>
+                      </tr>
+                    `).join("")}
+                  </tbody>
+                </table>
+              </div>
+            `;
+            const addForm = document.getElementById("addProdForm");
+            if (addForm) {
+              addForm.onsubmit = async (e) => {
+                e.preventDefault();
+                await UI.apiFetch("/products", {
+                  method: "POST",
+                  body: JSON.stringify({
+                    name: document.getElementById("npName").value.trim(),
+                    category: document.getElementById("npCat").value,
+                    description: document.getElementById("npDesc").value.trim(),
+                    ingredients: document.getElementById("npIng").value.trim(),
+                    variants: [{ label: document.getElementById("npWeight").value.trim(), price: Number(document.getElementById("npPrice").value) }]
+                  })
+                });
+                UI.showToast("Product added!");
+                loadTab();
+              };
+            }
+            box.querySelectorAll(".del-prod-btn").forEach((btn) => {
+              btn.onclick = async () => {
+                await UI.apiFetch(`/products/${btn.dataset.id}`, { method: "DELETE" });
+                UI.showToast("Product archived.");
+                loadTab();
+              };
+            });
+          } else {
+            const [giftRes, contactRes] = await Promise.all([
+              UI.apiFetch("/inquiries/gifting?limit=20"),
+              UI.apiFetch("/inquiries/contact?limit=20")
+            ]);
+            box.innerHTML = `
+              <h3 style="font-family:var(--font-serif);margin-bottom:10px;">Gifting Inquiries (${giftRes.pagination.total})</h3>
+              <div class="admin-table-wrap" style="margin-bottom:26px;">
+                <table class="admin-table">
+                  <thead><tr><th>Name / Company</th><th>Phone</th><th>Occasion</th><th>Notes</th></tr></thead>
+                  <tbody>
+                    ${giftRes.data.length ? giftRes.data.map((g) => `<tr><td>${g.name_or_company}</td><td>${g.phone}</td><td>${g.occasion}</td><td>${g.notes || "-"}</td></tr>`).join("") : `<tr><td colspan="4">No gifting inquiries yet.</td></tr>`}
+                  </tbody>
+                </table>
+              </div>
+              <h3 style="font-family:var(--font-serif);margin-bottom:10px;">Contact Messages (${contactRes.pagination.total})</h3>
+              <div class="admin-table-wrap">
+                <table class="admin-table">
+                  <thead><tr><th>Name</th><th>Phone</th><th>Message</th><th>Date</th></tr></thead>
+                  <tbody>
+                    ${contactRes.data.length ? contactRes.data.map((m) => `<tr><td>${m.name}</td><td>${m.phone}</td><td>${m.message}</td><td>${m.created_at}</td></tr>`).join("") : `<tr><td colspan="4">No messages yet.</td></tr>`}
+                  </tbody>
+                </table>
+              </div>
+            `;
+          }
+        } catch (err) {
+          box.innerHTML = `<p style="color:var(--maroon-accent);padding:20px;">${err.message}</p>`;
+        }
+      }
+
+      renderTabs();
+    })();
+  </script>
+</body>
+</html>

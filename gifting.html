@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Custom Gifting — Shri Hari Sweets</title>
+  <meta name="description" content="Bespoke wedding, engagement, and corporate sweet hampers crafted by Shri Hari Sweets since 1999.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Custom Gifting — Shri Hari Sweets">
+  <meta property="og:image" content="assets/images/gifting-banner.jpg">
+  <link rel="icon" type="image/jpeg" href="assets/images/logo.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css?v=6">
+</head>
+<body>
+  <div id="headerRoot"></div>
+
+  <section class="gifting-banner-section" style="padding-top:24px;">
+    <div class="container">
+      <div class="gifting-banner">
+        <img src="assets/images/gifting-banner.jpg" alt="Custom Gifting by Shri Hari Sweets">
+        <div class="gifting-banner-content">
+          <h2>Bespoke Gifting for Every Celebration</h2>
+          <p>Weddings, engagements, baby announcements, and corporate hampers—crafted with custom branding &amp; luxury packaging.</p>
+          <a href="#giftInquiry" class="btn-yellow">Request Bulk Quote</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section-white">
+    <div class="container">
+      <div class="section-header">
+        <div class="section-title-wrap" id="giftTitleWrap"></div>
+        <p class="section-subtitle">Ready-to-ship festive boxes &amp; custom curated assortments</p>
+      </div>
+      <div class="products-grid-3" id="giftBoxesGrid"></div>
+    </div>
+  </section>
+
+  <section class="section-cream" id="giftInquiry">
+    <div class="container">
+      <div class="content-grid-2">
+        <div>
+          <h2 class="section-title" style="margin-bottom:12px;">Plan Your Custom Hamper</h2>
+          <p style="color:var(--ink-body);margin-bottom:18px;">Whether you need 25 wedding return boxes or 5,000 corporate Diwali hampers, our gifting specialists help you select box styles, ribbon colours, personalized cards, and sweet assortments.</p>
+          <div class="cream-card" style="background:#FFFFFF;">
+            <ul style="display:flex;flex-direction:column;gap:10px;font-size:0.9rem;font-weight:600;">
+              <li>✓ Custom foil-stamped logo sleeves &amp; message cards</li>
+              <li>✓ Mix of pure ghee sweets, dry fruits &amp; baked treats</li>
+              <li>✓ Multi-address pan-India &amp; international dispatch</li>
+              <li>✓ Dedicated tasting box prior to bulk confirmation</li>
+            </ul>
+          </div>
+        </div>
+        <div class="cream-card" style="background:#FFFFFF;">
+          <h3 style="font-family:var(--font-serif);font-size:1.45rem;margin-bottom:16px;">Custom Gifting Inquiry</h3>
+          <form id="giftingForm">
+            <div class="form-group">
+              <label>Your Name / Company</label>
+              <input type="text" id="giftName" required placeholder="e.g. Priya Sharma">
+            </div>
+            <div class="form-group">
+              <label>Phone Number</label>
+              <input type="tel" id="giftPhone" required placeholder="+91 94427 86250">
+            </div>
+            <div class="form-group">
+              <label>Occasion</label>
+              <select id="giftOccasion">
+                <option>Wedding / Engagement</option>
+                <option>Corporate Festive Gifting</option>
+                <option>Baby Announcement</option>
+                <option>Housewarming / Birthday</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Estimated Box Quantity &amp; Notes</label>
+              <textarea id="giftNotes" rows="3" placeholder="e.g. 150 boxes, mix of Mysore Pak &amp; dry fruits"></textarea>
+            </div>
+            <button type="submit" class="btn-primary-green" style="width:100%;">Submit Gifting Request</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="footerRoot"></div>
+
+  <script src="js/data.js?v=6"></script>
+  <script src="js/app.js?v=6"></script>
+  <script>
+    (function () {
+      const UI = window.ShriHariUI;
+      const D = UI.DATA;
+      UI.renderSharedChrome("gifting");
+
+      document.getElementById("giftTitleWrap").innerHTML = `${UI.getOrnamentSVG()}<h2 class="section-title">Signature Gift Boxes</h2>${UI.getOrnamentSVG()}`;
+      const giftItems = D.products.filter((p) => p.category === "gifting" || p.id === "kaju-dryfruit-rolls");
+      const grid = document.getElementById("giftBoxesGrid");
+      grid.innerHTML = giftItems.map(UI.buildProductCardHTML).join("");
+      UI.bindProductCards(grid);
+
+      document.getElementById("giftingForm").onsubmit = async (e) => {
+        e.preventDefault();
+        const name = document.getElementById("giftName").value.trim();
+        const phone = document.getElementById("giftPhone").value.trim();
+        const occasion = document.getElementById("giftOccasion").value;
+        const notes = document.getElementById("giftNotes").value.trim();
+        try {
+          await UI.apiFetch("/inquiries/gifting", {
+            method: "POST",
+            body: JSON.stringify({ nameOrCompany: name, phone, occasion, notes })
+          });
+          e.target.reset();
+          UI.showToast("Gifting inquiry submitted! Our team will contact you shortly.");
+        } catch (err) {
+          UI.showToast(err.message || "Could not submit inquiry.");
+        }
+      };
+    })();
+  </script>
+</body>
+</html>
