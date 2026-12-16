@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Custom Gifting — Shri Hari Sweets</title>
   <meta name="description" content="Bespoke wedding, engagement, and corporate sweet hampers crafted by Shri Hari Sweets since 1999.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Custom Gifting — Shri Hari Sweets">
   <meta property="og:image" content="assets/images/gifting-banner.jpg">
-  <link rel="icon" type="image/jpeg" href="assets/images/logo.jpg">
+  <link rel="icon" type="image/png" href="assets/images/logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -96,18 +96,38 @@
       const D = UI.DATA;
       UI.renderSharedChrome("gifting");
 
-      document.getElementById("giftTitleWrap").innerHTML = `${UI.getOrnamentSVG()}<h2 class="section-title">Signature Gift Boxes</h2>${UI.getOrnamentSVG()}`;
-      const giftItems = D.products.filter((p) => p.category === "gifting" || p.id === "kaju-dryfruit-rolls");
-      const grid = document.getElementById("giftBoxesGrid");
-      grid.innerHTML = giftItems.map(UI.buildProductCardHTML).join("");
-      UI.bindProductCards(grid);
+      (async function () {
+        document.getElementById("giftTitleWrap").innerHTML = `${UI.getOrnamentSVG()}<h2 class="section-title">Signature Gift Boxes</h2>${UI.getOrnamentSVG()}`;
+        let giftItems = D.products.filter((p) => p.category === "gifting" || p.id === "kaju-dryfruit-rolls");
+        if (UI.IS_HTTP) {
+          try {
+            const [giftRes, kajuRes] = await Promise.all([
+              UI.apiFetch("/products?cat=gifting&limit=12"),
+              UI.apiFetch("/products/kaju-dryfruit-rolls").catch(() => null)
+            ]);
+            const merged = [...(giftRes.data || [])];
+            if (kajuRes?.data && !merged.some((x) => x.id === kajuRes.data.id)) {
+              merged.push(kajuRes.data);
+            }
+            if (merged.length) {
+              giftItems = merged;
+              UI.registerProducts(giftItems);
+            }
+          } catch (_err) {}
+        }
+        const grid = document.getElementById("giftBoxesGrid");
+        grid.innerHTML = giftItems.map(UI.buildProductCardHTML).join("");
+        UI.bindProductCards(grid);
+      })();
 
       document.getElementById("giftingForm").onsubmit = async (e) => {
         e.preventDefault();
+        const submitBtn = e.target.querySelector("button[type='submit']");
         const name = document.getElementById("giftName").value.trim();
         const phone = document.getElementById("giftPhone").value.trim();
         const occasion = document.getElementById("giftOccasion").value;
         const notes = document.getElementById("giftNotes").value.trim();
+        if (submitBtn) submitBtn.disabled = true;
         try {
           await UI.apiFetch("/inquiries/gifting", {
             method: "POST",
@@ -117,6 +137,8 @@
           UI.showToast("Gifting inquiry submitted! Our team will contact you shortly.");
         } catch (err) {
           UI.showToast(err.message || "Could not submit inquiry.");
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
         }
       };
     })();

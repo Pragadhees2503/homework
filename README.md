@@ -1,34 +1,22 @@
-# Shri Hari Sweets — E-Commerce Storefront
+# Shri Hari Sweets — Full-Stack E-Commerce Storefront
 
-A responsive static e-commerce website for **Shri Hari Sweets** (*Since 1999*), built with pure **HTML, CSS, and vanilla JavaScript** with no build tools or external frameworks required.
+A full-stack e-commerce storefront and store management portal for **Shri Hari Sweets** (*Since 1999*), built with **HTML, CSS, vanilla JavaScript, Node.js, Express, and SQLite (`node:sqlite`)**.
 
 ---
 
 ## Features
 
-- **Festive Hero & Heritage Aesthetic**: Royal Maroon, Saffron Gold, and Warm Silk Ivory palette with traditional lotus-mandala filigree background motifs.
-- **Interactive Product Cards**: Dynamic pack-size weight pills (`120 G`, `150 G`, `250 G`, `500 G`, etc.) that update pricing live before adding to the basket.
-- **Slide-Out Sweet Basket (Cart Drawer)**:
-  - Add, increment, decrement, and remove items.
-  - Persistent cart state via `localStorage`.
-  - Free-delivery progress indicator and promo code support (`WELCOME5` for 5% off).
-- **Direct Inline Search**: Search products by name, category, description, or ingredients directly from the header bar into the collection view (`category.html?q=...`).
-- **Currency Switcher**: Floating bottom-left toggle between **INR (`₹`)** and **USD (`$`)** across all product prices and cart totals.
-- **Mobile & Android Friendly**: Responsive layouts across desktop, tablet, and `320px`–`430px` mobile screens with a collapsible navigation drawer and swipeable story reels.
-
----
-
-## Pages Included
-
-| File | Description |
-| :--- | :--- |
-| `index.html` | Home page with hero banner, category row, best sellers, savouries, gifting banner, reels, testimonials, and heritage pillars |
-| `category.html` | Filterable & sortable collection page (`₹99 store`, `Newly Launched`, `Sweets`, `Savouries`, `Artisanal Sweets`, `Gifting`) and search results |
-| `product.html` | Product detail view with pack-size selector, quantity controls, ingredients, shelf life, and related items |
-| `gifting.html` | Custom & corporate gifting showcase with signature hampers and bulk inquiry form |
-| `story.html` | Brand heritage page (*Since 1999*) |
-| `blog.html` | Journal & recipe articles |
-| `contact.html` | Store hours, contact details, and message form |
+- **Festive Heritage Storefront**: Royal Maroon, Saffron Gold, Forest Green, and Warm Silk Ivory palette across home, collections, product details, gifting, story, blog, and contact pages.
+- **Interactive Product Cards**: Pack-size weight pills (`120 G`, `150 G`, `250 G`, `500 G`, `1 KG`, etc.) that update pricing live before adding to the cart.
+- **Slide-Out Cart Drawer**:
+  - Add, increment, decrement, and remove items (`localStorage` persistence).
+  - Free-delivery progress bar (free above ₹499) and promo code support (`WELCOME5` for 5% off).
+  - Direct server-side order checkout (`POST /api/v1/orders`) and pre-filled WhatsApp order export.
+- **Versioned REST API (`/api/v1`)**:
+  - JWT authentication & registration (`/api/v1/auth`), Role-Based Access Control (`admin`, `staff`, `customer`), server-side order pricing, catalog pagination/search/filtering, and rate limiting.
+  - Persistent SQLite database (`data/shrihari.db`) via Node's built-in `node:sqlite`.
+- **Customer Order History (`orders.html`)**: Dedicated header **Orders** button showing active order progress and moving delivered orders automatically into **Completed Orders** (with one-click reorder).
+- **Store Management Dashboard (`admin.html`)**: View and update order statuses, create/archive catalog products (`admin` only), and review gifting inquiries & contact messages.
 
 ---
 
@@ -36,50 +24,66 @@ A responsive static e-commerce website for **Shri Hari Sweets** (*Since 1999*), 
 
 ```text
 .
-├── .vscode/
-│   └── launch.json         # Chrome debug config targeting http://localhost:8080
 ├── assets/
-│   └── images/             # Product photos, banners, logo, and SVG background motifs
+│   └── images/             # Storefront banners, logo, and product photography
 ├── css/
-│   └── styles.css          # Theme variables, layout, components, and responsive breakpoints
+│   └── styles.css          # Theme variables, layout, components, and responsive styles
+├── db/
+│   └── database.js         # SQLite schema initialization & initial seed data
 ├── js/
-│   ├── data.js             # Centralized brand, category, product, reel, testimonial & blog data
-│   └── app.js              # Shared navbar, footer, cart drawer, currency switcher & search logic
-├── index.html
-├── category.html
-├── product.html
-├── gifting.html
-├── story.html
+│   ├── data.js             # Static fallback brand, category, product, reel & blog data
+│   └── app.js              # Shared navbar, footer, cart drawer, auth modal & search
+├── middleware/
+│   ├── auth.js             # JWT verification and RBAC middleware
+│   └── rateLimiter.js      # API & auth rate limiters
+├── routes/
+│   └── v1/                 # Versioned REST API route modules
+├── tests/
+│   └── api.test.js         # Automated API & RBAC integration tests
+├── utils/
+│   └── catalogSeed.js      # Shared catalog seed constants and pagination helpers
+├── admin.html
 ├── blog.html
+├── category.html
 ├── contact.html
-└── README.md
+├── gifting.html
+├── index.html
+├── orders.html
+├── product.html
+├── story.html
+├── package.json
+└── server.js
 ```
 
 ---
 
 ## Running Locally
 
-Because the site uses plain HTML, CSS, and JS with local scripts, you can run it either way:
+Requires **Node.js 22.5+** (for built-in `node:sqlite`).
 
-1. **Open directly**: Double-click `index.html` to open it in any browser.
-2. **Local HTTP server** (matches `.vscode/launch.json` at `http://localhost:8080`):
+1. **Install dependencies**:
    ```powershell
-   python -m http.server 8080
+   npm ci
    ```
-   Then open `http://localhost:8080` in your browser.
+2. **Start the server**:
+   ```powershell
+   npm start
+   ```
+   Open `http://localhost:8080` in your browser (`GET /api/v1/health` checks API health).
+
+3. **Run automated tests**:
+   ```powershell
+   npm test
+   ```
 
 ---
 
-## Customizing Content & Theme
+## Default Seed Accounts (Local Development)
 
-- **Products, Categories, Logo & Reviews**: Edit `window.STORE_DATA` in `js/data.js`.
-- **Images**: Place photos in `assets/images/` and reference their path in `js/data.js` or the HTML files.
-- **Colors & Typography**: Update the CSS custom properties at the top of `css/styles.css` (`:root`).
+On first startup with an empty database, three sample accounts are seeded (override passwords via `ADMIN_SEED_PASSWORD`, `STAFF_SEED_PASSWORD`, `CUSTOMER_SEED_PASSWORD`, and set `JWT_SECRET` in production):
 
----
-
-## Sharing / Deploying Online
-
-This project is 100% static and ready to host anywhere without a build step:
-- **Netlify Drop**: Drag and drop the project folder onto [app.netlify.com/drop](https://app.netlify.com/drop) for an instant public HTTPS URL.
-- **GitHub Pages / Cloudflare Pages / Vercel**: Push the repository and deploy from the root directory.
+| Role | Email | Default Password | Capabilities |
+| :--- | :--- | :--- | :--- |
+| `admin` | `admin@shriharisweets.in` | `Admin@1999` | Full dashboard access, order updates, create/archive products |
+| `staff` | `staff@shriharisweets.in` | `Staff@1999` | View & update orders, view products, view inquiries |
+| `customer` | `customer@shriharisweets.in` | `Sweet@1999` | Shop, place orders, view personal order history |

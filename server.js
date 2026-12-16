@@ -14,10 +14,16 @@ function createApp(dbPath) {
 
   app.use(express.json({ limit: "100kb" }));
 
-  // Protect backend source & database files from static file access
+  // Protect backend source, dotfiles, docs & database files from static file access
   app.use((req, res, next) => {
-    const blocked = /^\/(data|db|middleware|routes|utils|tests|package(-lock)?\.json|server\.js)/i;
-    if (blocked.test(req.path)) {
+    let normalizedPath;
+    try {
+      normalizedPath = path.posix.normalize(decodeURIComponent(req.path));
+    } catch (_err) {
+      return res.status(400).send("Bad request");
+    }
+    const blocked = /^\/(\.|data|db|middleware|routes|utils|tests|package(-lock)?\.json|server\.js|README\.md)(\/|$)/i;
+    if (blocked.test(normalizedPath)) {
       return res.status(404).send("Not found");
     }
     next();
@@ -55,7 +61,9 @@ function createApp(dbPath) {
   // Global error handler
   app.use((err, _req, res, _next) => {
     console.error("Unhandled error:", err);
-    res.status(err.status || 500).json({ error: err.message || "Internal server error." });
+    const status = err.status || 500;
+    const message = status < 500 && err.message ? err.message : "Internal server error.";
+    res.status(status).json({ error: message });
   });
 
   return app;

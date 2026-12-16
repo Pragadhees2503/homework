@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Collections — Shri Hari Sweets</title>
   <meta name="description" content="Browse Shri Hari Sweets collections: traditional ghee sweets, crispy savouries, artisanal mithai, and festive gifting.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Collections — Shri Hari Sweets">
   <meta property="og:image" content="assets/images/mysore-pak.jpg">
-  <link rel="icon" type="image/jpeg" href="assets/images/logo.jpg">
+  <link rel="icon" type="image/png" href="assets/images/logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -66,6 +66,22 @@
       const gridEl = document.getElementById("categoryProductsGrid");
       const sortEl = document.getElementById("sortSelect");
       const paginationEl = document.getElementById("paginationBar");
+      const initialSort = params.get("sort");
+      if (initialSort && [...sortEl.options].some((o) => o.value === initialSort)) {
+        sortEl.value = initialSort;
+      }
+
+      function syncUrl() {
+        const url = new URL(window.location.href);
+        url.searchParams.set("cat", activeCat);
+        if (searchQuery) url.searchParams.set("q", searchQuery);
+        else url.searchParams.delete("q");
+        if (currentPage > 1) url.searchParams.set("page", String(currentPage));
+        else url.searchParams.delete("page");
+        if (sortEl.value && sortEl.value !== "featured") url.searchParams.set("sort", sortEl.value);
+        else url.searchParams.delete("sort");
+        window.history.replaceState({}, "", url);
+      }
 
       function updateTitle() {
         const found = filterOptions.find((c) => c.id === activeCat);
@@ -96,6 +112,7 @@
             currentPage = 1;
             const headerInput = document.getElementById("headerSearchInput");
             if (headerInput) headerInput.value = "";
+            syncUrl();
             renderChips();
             renderProducts();
           };
@@ -108,9 +125,7 @@
             currentPage = 1;
             const headerInput = document.getElementById("headerSearchInput");
             if (headerInput) headerInput.value = "";
-            const url = new URL(window.location.href);
-            url.searchParams.delete("q");
-            window.history.replaceState({}, "", url);
+            syncUrl();
             renderChips();
             renderProducts();
           };
@@ -139,6 +154,7 @@
             const next = Number(btn.dataset.page);
             if (next >= 1 && next <= meta.totalPages) {
               currentPage = next;
+              syncUrl();
               renderProducts();
               window.scrollTo({ top: 180, behavior: "smooth" });
             }
@@ -155,7 +171,7 @@
         if (UI.IS_HTTP) {
           try {
             const qs = new URLSearchParams({
-              cat: activeCat,
+              cat: searchQuery ? "all" : activeCat,
               q: searchQuery,
               sort,
               page: String(currentPage),
@@ -181,7 +197,9 @@
               p.ingredients.toLowerCase().includes(q)
             );
           } else if (activeCat === "99-store") {
-            fallback = fallback.filter((p) => p.variants[0].price <= 105);
+            fallback = fallback.filter((p) => p.variants[0] && p.variants[0].price <= 99);
+          } else if (activeCat === "newly-launched") {
+            fallback = fallback.filter((p) => p.category === "newly-launched" || (p.section && p.section.includes("newly-launched")));
           } else if (activeCat !== "all") {
             fallback = fallback.filter((p) => p.category === activeCat);
           }
@@ -209,13 +227,16 @@
 
       window.addEventListener("shrihari:search", (e) => {
         searchQuery = (e.detail || "").trim();
+        if (searchQuery) activeCat = "all";
         currentPage = 1;
+        syncUrl();
         renderChips();
         renderProducts();
       });
 
       sortEl.onchange = () => {
         currentPage = 1;
+        syncUrl();
         renderProducts();
       };
       renderChips();

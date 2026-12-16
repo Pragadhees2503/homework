@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Contact Us — Shri Hari Sweets</title>
   <meta name="description" content="Visit Shri Hari Sweets at Keeranatham &amp; Village Nagar or call us at 9442786250.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Contact Shri Hari Sweets">
-  <meta property="og:image" content="assets/images/logo.jpg">
-  <link rel="icon" type="image/jpeg" href="assets/images/logo.jpg">
+  <meta property="og:image" content="assets/images/logo.png">
+  <link rel="icon" type="image/png" href="assets/images/logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -40,7 +40,7 @@
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:20px;">
             <a href="https://wa.me/919442786250?text=Hello%20Shri%20Hari%20Sweets!" target="_blank" rel="noopener" class="btn-primary-green">Chat on WhatsApp</a>
-            <a href="https://www.google.com/maps/search/?api=1&query=Shri+Hari+Sweets+Keeranatham+Coimbatore" target="_blank" rel="noopener" class="btn-yellow">View on Google Maps</a>
+            <a href="https://www.google.com/maps/search/?api=1&amp;query=Shri+Hari+Sweets+Keeranatham+Coimbatore" target="_blank" rel="noopener" class="btn-yellow">View on Google Maps</a>
           </div>
         </div>
         <div class="cream-card" style="background:#FFFFFF;">
@@ -77,9 +77,11 @@
 
       document.getElementById("contactForm").onsubmit = async (e) => {
         e.preventDefault();
+        const submitBtn = e.target.querySelector("button[type='submit']");
         const name = document.getElementById("contactName").value.trim();
         const phone = document.getElementById("contactPhone").value.trim();
         const msg = document.getElementById("contactMsg").value.trim();
+        if (submitBtn) submitBtn.disabled = true;
         try {
           await UI.apiFetch("/inquiries/contact", {
             method: "POST",
@@ -89,6 +91,8 @@
           UI.showToast("Message sent! We will get back to you shortly.");
         } catch (err) {
           UI.showToast(err.message || "Could not send message.");
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
         }
       };
     })();

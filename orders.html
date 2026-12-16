@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>My Orders — Shri Hari Sweets</title>
+  <meta name="description" content="Track your active orders and view completed order history at Shri Hari Sweets.">
+  <link rel="icon" type="image/png" href="assets/images/logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css?v=6">
+</head>
+<body>
+  <div id="headerRoot"></div>
+
+  <section class="page-hero-strip">
+    <div class="container">
+      <div class="breadcrumb"><a href="index.html">Home</a> / <span>My Orders</span></div>
+      <div class="section-title-wrap" id="ordersTitleWrap"></div>
+      <p class="section-subtitle" id="ordersSubtitle">Track active orders and review your completed order history.</p>
+    </div>
+  </section>
+
+  <section class="section-white">
+    <div class="container" id="ordersRoot"></div>
+  </section>
+
+  <div id="footerRoot"></div>
+
+  <script src="js/data.js?v=6"></script>
+  <script src="js/app.js?v=6"></script>
+  <script>
+    (function () {
+      const UI = window.ShriHariUI;
+      const esc = UI.escapeHTML;
+      UI.renderSharedChrome("orders");
+      document.getElementById("ordersTitleWrap").innerHTML = `${UI.getOrnamentSVG()}<h1 class="section-title">My Orders</h1>${UI.getOrnamentSVG()}`;
+
+      const root = document.getElementById("ordersRoot");
+      let activeFilter = "all";
+      let cachedOrders = [];
+
+      function isCompletedStatus(status) {
+        return status === "delivered" || status === "completed";
+      }
+
+      function statusMeta(status) {
+        if (isCompletedStatus(status)) {
+          return { label: "✓ Completed", cls: "status-completed", step: 4 };
+        }
+        if (status === "dispatched") {
+          return { label: "Dispatched", cls: "status-dispatched", step: 3 };
+        }
+        if (status === "preparing") {
+          return { label: "Preparing", cls: "status-preparing", step: 2 };
+        }
+        if (status === "cancelled") {
+          return { label: "Cancelled", cls: "status-cancelled", step: 0 };
+        }
+        return { label: "Pending", cls: "status-pending", step: 1 };
+      }
+
+      function renderOrderCard(order) {
+        const meta = statusMeta(order.status);
+        const completed = isCompletedStatus(order.status);
+        const items = Array.isArray(order.items) ? order.items : [];
+        const steps = ["Pending", "Preparing", "Dispatched", "Completed"];
+
+        return `
+          <article class="order-history-card">
+            <div class="order-card-top">
+              <div>
+                <strong class="order-code-title">${esc(order.order_code)}</strong>
+                <div class="order-card-date">${esc(order.created_at)}</div>
+              </div>
+              <span class="order-status-pill ${meta.cls}">${meta.label}</span>
+            </div>
+
+            ${meta.step > 0 ? `
+              <div class="order-progress-steps" aria-label="Order progress">
+                ${steps.map((label, idx) => `
+                  <span class="order-step ${idx + 1 <= meta.step ? "done" : ""}">${label}</span>
+                `).join("")}
+              </div>
+            ` : ""}
+
+            <ul class="order-items-ul">
+              ${items.map((item) => `
+                <li>
+                  <span>${esc(item.product_name)} (${esc(item.variant_label)}) × ${Number(item.qty)}</span>
+                  <strong>${UI.formatPrice(Number(item.unit_price_inr) * Number(item.qty))}</strong>
+                </li>
+              `).join("")}
+            </ul>
+
+            <div class="order-card-meta">
+              ${order.delivery_address ? `<div><strong>Delivery:</strong> ${esc(order.delivery_address)}</div>` : ""}
+              ${order.promo_code ? `<div><strong>Promo:</strong> ${esc(order.promo_code)} (−${UI.formatPrice(order.discount_inr)})</div>` : ""}
+              <div><strong>Delivery Fee:</strong> ${Number(order.delivery_inr) === 0 ? "FREE" : UI.formatPrice(order.delivery_inr)}</div>
+            </div>
+
+            <div class="order-card-bottom">
+              <div class="order-total-text">Total: <strong>${UI.formatPrice(order.total_inr)}</strong></div>
+              ${completed ? `<button type="button" class="btn-yellow reorder-btn" data-order-id="${Number(order.id)}" style="padding:7px 14px;font-size:0.8rem;">Reorder Items</button>` : ""}
+            </div>
+          </article>
+        `;
+      }
+
+      function renderOrdersView() {
+        const activeOrders = cachedOrders.filter((o) => !isCompletedStatus(o.status) && o.status !== "cancelled");
+        const completedOrders = cachedOrders.filter((o) => isCompletedStatus(o.status));
+        const cancelledOrders = cachedOrders.filter((o) => o.status === "cancelled");
+
+        if (!cachedOrders.length) {
+          root.innerHTML = `
+            <div class="cream-card" style="max-width:540px;margin:0 auto;text-align:center;">
+              <h2 style="font-family:var(--font-serif);font-size:1.5rem;margin-bottom:10px;">No Orders Yet</h2>
+              <p style="font-size:0.92rem;color:var(--ink-body);margin-bottom:18px;">
+                You haven't placed any orders under your account yet. Explore our fresh pure ghee sweets and crispy savouries!
+              </p>
+              <a href="category.html?cat=all" class="btn-primary-green">Shop Fresh Sweets</a>
+            </div>
+          `;
+          return;
+        }
+
+        const showActive = activeFilter === "all" || activeFilter === "active";
+        const showCompleted = activeFilter === "all" || activeFilter === "completed";
+
+        root.innerHTML = `
+          <div class="filter-toolbar">
+            <div class="filter-chips">
+              <button type="button" class="filter-chip ${activeFilter === "all" ? "active" : ""}" data-filter="all">All (${cachedOrders.length})</button>
+              <button type="button" class="filter-chip ${activeFilter === "active" ? "active" : ""}" data-filter="active">Active Orders (${activeOrders.length})</button>
+              <button type="button" class="filter-chip ${activeFilter === "completed" ? "active" : ""}" data-filter="completed">Completed Orders (${completedOrders.length})</button>
+            </div>
+            <button type="button" id="refreshOrdersBtn" class="filter-chip">↻ Refresh Status</button>
+          </div>
+
+          ${showActive ? `
+            <section id="activeOrdersSection" style="margin-bottom:34px;">
+              <h2 style="font-family:var(--font-serif);font-size:1.45rem;color:var(--maroon-deep);margin-bottom:14px;">Active Orders (${activeOrders.length})</h2>
+              ${activeOrders.length
+                ? `<div class="order-history-grid">${activeOrders.map(renderOrderCard).join("")}</div>`
+                : `<div class="cream-card" style="padding:18px;color:var(--ink-muted);">No active orders right now. Completed orders appear in Completed Orders below.</div>`}
+            </section>
+          ` : ""}
+
+          ${showCompleted ? `
+            <section id="completedOrdersSection" style="margin-bottom:30px;">
+              <h2 style="font-family:var(--font-serif);font-size:1.45rem;color:var(--green-primary);margin-bottom:14px;">Completed Orders (${completedOrders.length})</h2>
+              ${completedOrders.length
+                ? `<div class="order-history-grid">${completedOrders.map(renderOrderCard).join("")}</div>`
+                : `<div class="cream-card" style="padding:18px;color:var(--ink-muted);">No completed orders yet. Once an order is delivered, it automatically moves here.</div>`}
+            </section>
+          ` : ""}
+
+          ${activeFilter === "all" && cancelledOrders.length ? `
+            <section id="cancelledOrdersSection">
+              <h2 style="font-family:var(--font-serif);font-size:1.3rem;color:var(--ink-muted);margin-bottom:14px;">Cancelled Orders (${cancelledOrders.length})</h2>
+              <div class="order-history-grid">${cancelledOrders.map(renderOrderCard).join("")}</div>
+            </section>
+          ` : ""}
+        `;
+
+        root.querySelectorAll("[data-filter]").forEach((btn) => {
+          btn.onclick = () => {
+            activeFilter = btn.dataset.filter;
+            renderOrdersView();
+          };
+        });
+
+        const refreshBtn = document.getElementById("refreshOrdersBtn");
+        if (refreshBtn) {
+          refreshBtn.onclick = () => loadOrders(true);
+        }
+
+        root.querySelectorAll(".reorder-btn").forEach((btn) => {
+          btn.onclick = async () => {
+            const ord = cachedOrders.find((o) => Number(o.id) === Number(btn.dataset.orderId));
+            const authNow = UI.getAuth();
+            if (!ord || !Array.isArray(ord.items) || !ord.items.length) return;
+            if (!UI.IS_HTTP) {
+              UI.showToast("Backend server is required to place an order.");
+              return;
+            }
+            const origText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = "Ordering...";
+            try {
+              const items = ord.items.map((item) => {
+                const staticProd = UI.DATA.products.find((p) => p.id === item.product_id);
+                const idx = staticProd && Array.isArray(staticProd.variants)
+                  ? staticProd.variants.findIndex((v) => v.label === item.variant_label)
+                  : -1;
+                return {
+                  productId: item.product_id,
+                  ...(idx >= 0 ? { variantIdx: idx } : {}),
+                  variantLabel: item.variant_label,
+                  qty: Number(item.qty)
+                };
+              });
+              const res = await UI.apiFetch("/orders", {
+                method: "POST",
+                body: JSON.stringify({
+                  customerName: ord.customer_name || authNow.user?.name || "Customer",
+                  customerPhone: ord.customer_phone || authNow.user?.phone || "",
+                  deliveryAddress: ord.delivery_address || "",
+                  promoCode: ord.promo_code || "",
+                  items
+                })
+              });
+              await loadOrders(false);
+              UI.showToast(`Order ${res.data.order_code} placed!`);
+            } catch (err) {
+              btn.disabled = false;
+              btn.textContent = origText;
+              UI.showToast(err.message || "Could not reorder items.");
+            }
+          };
+        });
+      }
+
+      async function loadOrders(showNotice = false) {
+        const auth = UI.getAuth();
+        if (!auth.token || !auth.user) {
+          document.getElementById("ordersSubtitle").textContent =
+            "Track active orders and review your completed order history.";
+          root.innerHTML = `
+            <div class="cream-card" style="max-width:520px;margin:0 auto;text-align:center;">
+              <h2 style="font-family:var(--font-serif);font-size:1.5rem;margin-bottom:10px;">Sign In to View Your Orders</h2>
+              <p style="font-size:0.9rem;color:var(--ink-body);margin-bottom:18px;">
+                Sign in with your customer account to view active order progress and completed order history.
+              </p>
+              <button type="button" id="ordersSignInBtn" class="btn-primary-green">Sign In</button>
+            </div>
+          `;
+          document.getElementById("ordersSignInBtn").onclick = UI.openAccountModal;
+          return;
+        }
+
+        document.getElementById("ordersSubtitle").textContent =
+          `Order history for ${auth.user.name} (${auth.user.email})`;
+
+        if (!UI.IS_HTTP) {
+          cachedOrders = [];
+          renderOrdersView();
+          return;
+        }
+
+        try {
+          const res = await UI.apiFetch("/orders/my");
+          cachedOrders = Array.isArray(res.data) ? res.data : [];
+          renderOrdersView();
+          if (showNotice) UI.showToast("Order statuses refreshed.");
+        } catch (err) {
+          root.innerHTML = `<p style="color:var(--maroon-accent);text-align:center;padding:24px;">${esc(err.message)}</p>`;
+        }
+      }
+
+      window.addEventListener("shrihari:auth", () => loadOrders(false));
+      window.addEventListener("focus", () => {
+        if (UI.getAuth().token) loadOrders(false);
+      });
+      loadOrders(false);
+    })();
+  </script>
+</body>
+</html>
