@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Test Payment Gateway — Shri Hari Sweets</title>
+  <meta name="description" content="Complete your Shri Hari Sweets order via our test payment gateway sandbox with realistic non-payable QR preview, UPI, Card, NetBanking, or COD.">
+  <link rel="icon" type="image/png" href="assets/images/logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css?v=7">
+</head>
+<body class="gw-body">
+  <div id="headerRoot"></div>
+
+  <main class="gw-main">
+    <div class="container">
+      <div class="gw-topbar">
+        <div class="gw-merchant-lockup">
+          <img src="assets/images/logo.png" alt="Shri Hari Sweets">
+          <div>
+            <strong>Shri Hari Sweets Checkout</strong>
+            <span>Sandbox Payment Gateway • Test Mode</span>
+          </div>
+        </div>
+        <div class="gw-topbar-right">
+          <span class="gw-test-pill">TEST SANDBOX</span>
+          <a href="category.html?cat=all" class="filter-chip">← Continue Shopping</a>
+        </div>
+      </div>
+
+      <div id="paymentRoot"></div>
+    </div>
+  </main>
+
+  <div class="modal-backdrop" id="qrScanModal">
+    <div class="modal-card" id="qrScanModalContent"></div>
+  </div>
+
+  <div id="footerRoot"></div>
+
+  <script src="js/data.js?v=6"></script>
+  <script src="js/app.js?v=6"></script>
+  <script>
+    (function () {
+      const UI = window.ShriHariUI;
+      const esc = UI.escapeHTML;
+      UI.renderSharedChrome("payment");
+
+      const root = document.getElementById("paymentRoot");
+      let selectedMethod = "qr";
+      let selectedBank = "SBI Test Bank";
+      let pendingSession = null; // { order, gatewayOrderId, sessionToken }
+      let completedOrder = null;
+      let lastFailureMsg = "";
+      let latestQrData = null; // { qrSvgDataUrl, qrDataUrl, payloadText, amountInr }
+      let latestQrKey = "";
+
+      function computeTotals(cart, promoCode) {
+        const subtotal = cart.reduce((sum, i) => sum + Number(i.price) * Number(i.qty), 0);
+        const promoApplied = String(promoCode || "").toUpperCase() === "WELCOME5";
+        const discount = promoApplied ? Math.round(subtotal * 0.05) : 0;
+        const afterDiscount = Math.max(0, subtotal - discount);
+        const delivery = afterDiscount >= UI.DATA.freeDeliveryThresholdInr ? 0 : UI.DATA.deliveryFeeInr;
+        const total = afterDiscount + delivery;
+        return { subtotal, promoApplied, discount, delivery, total };
+      }
+
+      async function loadRealQr(amountInr, orderCode) {
+        const qrImg = document.getElementById("realisticQrImg");
+        const payloadEl = document.getElementById("qrPayloadStatus");
+        if (!qrImg) return;
+        const ref = orderCode || "TEST-PREVIEW";
+        const nextKey = `${amountInr}:${ref}`;
+        if (latestQrData && latestQrKey === nextKey) {
+          qrImg.src = latestQrData.qrSvgDataUrl || latestQrData.qrDataUrl;
+          qrImg.style.opacity = "1";
+          if (payloadEl) {
+            payloadEl.textContent = `Ready to scan: shows ₹${Number(latestQrData.amountInr).toFixed(2)} INR (Non-payable)`;
+          }
+          return;
+        }
+        latestQrData = null;
+        latestQrKey = nextKey;
+        if (!UI.IS_HTTP) {
+          if (payloadEl) payloadEl.textContent = "Start the Node server (`npm start`) to generate the scannable QR.";
+          return;
+        }
+        try {
+          const qs = new URLSearchParams({
+            amount: String(amountInr),
+            orderCode: ref
+          });
+          const res = await UI.apiFetch(`/payments/qr?${qs.toString()}`);
+          if (latestQrKey !== nextKey) return;
+          latestQrData = res;
+          qrImg.src = res.qrSvgDataUrl || res.qrDataUrl;
+          qrImg.style.opacity = "1";
+          if (payloadEl) {
+            payloadEl.textContent = `Ready to scan: shows ₹${Number(res.amountInr).toFixed(2)} INR (Non-payable)`;
+          }
+        } catch (err) {
+          if (payloadEl) payloadEl.textContent = err.message || "Could not generate QR.";
+        }
+      }
+
+      function renderMethodBody(totals) {
+        if (selectedMethod === "qr") {
+          const activeQrSrc = latestQrData ? (latestQrData.qrSvgDataUrl || latestQrData.qrDataUrl) : "";
+          return `
+            <div class="gw-qr-layout">
+              <div class="gw-qr-card">
+                <div class="gw-qr-card-head">
+                  <img src="assets/images/logo.png" alt="SHS">
+                  <span>Shri Hari Sweets</span>
+                </div>
+                <div class="gw-qr-img-wrap">
+                  <img id="realisticQrImg" src="${activeQrSrc}" alt="Scannable Test Payment QR Code" style="opacity:${activeQrSrc ? "1" : "0.25"};">
+                </div>
+                <div class="gw-qr-amount">${UI.formatPrice(totals.total)}</div>
+                <div class="gw-qr-nonpay-tag">TEST QR • VIEW AMOUNT ONLY (NOT PAYABLE)</div>
+              </div>
+
+              <div class="gw-qr-info">
+                <h3>Scan to Preview Amount</h3>
+                <p>Point any phone camera, Google Lens, or QR scanner at this code. It displays the exact payable amount (<strong>${UI.formatPrice(totals.total)}</strong>), while payment is disabled so <strong>no money can be paid</strong>.</p>
+                <div class="gw-qr-status-line" id="qrPayloadStatus">Generating crisp scannable QR...</div>
+
+                <div class="gw-qr-apps">
+                  <span>Camera</span>
+                  <span>Google Lens</span>
+                  <span>QR Reader</span>
+                </div>
+                <p class="gw-qr-note">Note: UPI apps (GPay/PhonePe/Paytm) block view-only test QRs by design; use your Camera, Google Lens, or any QR Scanner.</p>
+
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+                  <button type="button" id="enlargeQrBtn" class="filter-chip">Enlarge QR</button>
+                  <button type="button" id="simScanQrBtn" class="filter-chip">Simulate Phone Scan Output</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        if (selectedMethod === "upi") {
+          return `
+            <div class="gw-subcard">
+              <p class="gw-hint">Enter a simulated UPI ID. Use <code>success@upi</code> to approve or <code>fail@upi</code> to test a declined transaction.</p>
+              <div class="filter-chips" style="margin-bottom:12px;">
+                <button type="button" class="filter-chip upi-preset" data-upi="success@upi">success@upi</button>
+                <button type="button" class="filter-chip upi-preset" data-upi="fail@upi">fail@upi</button>
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label for="payUpiId">UPI ID / VPA</label>
+                <input type="text" id="payUpiId" value="success@upi" placeholder="e.g. success@upi" required>
+              </div>
+            </div>
+          `;
+        }
+
+        if (selectedMethod === "card") {
+          return `
+            <div class="gw-subcard">
+              <div class="gw-live-card-preview">
+                <div class="gw-card-top">
+                  <span>TEST DEBIT / CREDIT CARD</span>
+                  <strong>VISA</strong>
+                </div>
+                <div class="gw-card-num" id="liveCardNum">4111 1111 1111 1111</div>
+                <div class="gw-card-bottom">
+                  <span>CARDHOLDER: SHRI HARI TEST</span>
+                  <span id="liveCardExp">EXP 12/29</span>
+                </div>
+              </div>
+              <div style="display:flex;justify-content:flex-end;margin:10px 0;">
+                <button type="button" id="fillTestCardBtn" class="filter-chip" style="padding:4px 10px;font-size:0.76rem;">Fill Test Visa</button>
+              </div>
+              <div class="form-group">
+                <label for="payCardNum">Card Number</label>
+                <input type="text" id="payCardNum" inputmode="numeric" value="4111 1111 1111 1111" placeholder="4111 1111 1111 1111" required>
+              </div>
+              <div class="content-grid-2" style="gap:12px;">
+                <div class="form-group" style="margin:0;">
+                  <label for="payCardExp">Expiry (MM/YY)</label>
+                  <input type="text" id="payCardExp" value="12/29" placeholder="MM/YY" required>
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label for="payCardCvv">CVV</label>
+                  <input type="password" id="payCardCvv" inputmode="numeric" value="123" placeholder="123" maxlength="4" required>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        if (selectedMethod === "netbanking") {
+          const banks = ["SBI Test Bank", "HDFC Test Bank", "ICICI Test Bank", "Axis Test Bank"];
+          return `
+            <div class="gw-subcard">
+              <p class="gw-hint" style="margin-bottom:10px;">Choose a simulated bank portal:</p>
+              <div class="gw-bank-grid">
+                ${banks.map((b) => `
+                  <button type="button" class="gw-bank-tile ${selectedBank === b ? "active" : ""}" data-bank="${esc(b)}">${esc(b)}</button>
+                `).join("")}
+              </div>
+              <input type="hidden" id="payBank" value="${esc(selectedBank)}">
+            </div>
+          `;
+        }
+
+        return `
+          <div class="gw-subcard">
+            <strong>Cash on Delivery / Pay at Store Counter</strong>
+            <p class="gw-hint" style="margin-top:6px;">
+              Pay cash or via store counter UPI when your order arrives or when picking up from Keeranatham or Village Nagar.
+            </p>
+          </div>
+        `;
+      }
+
+      function renderReceipt() {
+        const ord = completedOrder;
+        const badge = UI.formatPaymentBadge(ord);
+        const items = Array.isArray(ord.items) ? ord.items : [];
+        root.innerHTML = `
+          <div class="gw-receipt-card">
+            <div class="gw-receipt-check">✓</div>
+            <span class="blog-tag">Sandbox Order Recorded</span>
+            <h2>Order ${esc(ord.order_code)}</h2>
+            <p style="color:var(--ink-body);margin-bottom:14px;">
+              Thank you, <strong>${esc(ord.customer_name)}</strong>. Your order is confirmed in our store queue.
+            </p>
+            <div style="margin-bottom:16px;">
+              <span class="payment-badge ${badge.cls}">${esc(badge.label)}</span>
+            </div>
+
+            <div class="payment-receipt-meta" style="text-align:left;margin-bottom:16px;">
+              <div><strong>Payment Mode:</strong> ${esc((ord.payment_method || "cod").toUpperCase())}</div>
+              ${ord.gateway_payment_id ? `<div><strong>Sandbox Txn ID:</strong> <code>${esc(ord.gateway_payment_id)}</code></div>` : ""}
+              ${ord.delivery_address ? `<div><strong>Delivery:</strong> ${esc(ord.delivery_address)}</div>` : ""}
+              <div><strong>Phone:</strong> ${esc(ord.customer_phone)}</div>
+            </div>
+
+            <ul class="order-items-ul" style="text-align:left;margin-bottom:14px;">
+              ${items.map((i) => `
+                <li>
+                  <span>${esc(i.product_name)} (${esc(i.variant_label)}) × ${Number(i.qty)}</span>
+                  <strong>${UI.formatPrice(Number(i.unit_price_inr) * Number(i.qty))}</strong>
+                </li>
+              `).join("")}
+            </ul>
+
+            <div class="cart-totals" style="text-align:left;margin-bottom:20px;">
+              <div><span>Subtotal</span><span>${UI.formatPrice(ord.subtotal_inr)}</span></div>
+              ${Number(ord.discount_inr) > 0 ? `<div style="color:var(--green-primary);"><span>Promo (${esc(ord.promo_code)})</span><span>−${UI.formatPrice(ord.discount_inr)}</span></div>` : ""}
+              <div><span>Delivery</span><span>${Number(ord.delivery_inr) === 0 ? "FREE" : UI.formatPrice(ord.delivery_inr)}</span></div>
+              <div class="cart-grand-total"><span>Total</span><span>${UI.formatPrice(ord.total_inr)}</span></div>
+            </div>
+
+            <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
+              <a href="orders.html" class="btn-primary-green">View My Orders</a>
+              <a href="category.html?cat=all" class="btn-yellow">Back to Sweets</a>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderPaymentView() {
+        if (completedOrder) {
+          renderReceipt();
+          return;
+        }
+
+        const cart = UI.getCart();
+        if (!cart.length && !pendingSession) {
+          root.innerHTML = `
+            <div class="cream-card" style="max-width:520px;margin:0 auto;text-align:center;">
+              <h2 style="font-family:var(--font-serif);font-size:1.5rem;margin-bottom:10px;">Your Cart Is Empty</h2>
+              <p style="font-size:0.9rem;color:var(--ink-body);margin-bottom:18px;">Add sweets or savouries to your cart before opening the payment gateway.</p>
+              <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
+                <a href="category.html?cat=all" class="btn-primary-green">Browse Sweets</a>
+                <a href="orders.html" class="btn-yellow">View My Orders</a>
+              </div>
+            </div>
+          `;
+          return;
+        }
+
+        const auth = UI.getAuth();
+        const draft = UI.getCheckoutDraft() || {};
+        const promoCode = draft.promoCode || UI.getPromoCode();
+        const activeItems = pendingSession ? pendingSession.order.items.map((i) => ({
+          name: i.product_name,
+          variantLabel: i.variant_label,
+          price: i.unit_price_inr,
+          qty: i.qty,
+          image: UI.DATA.products.find((p) => p.id === i.product_id)?.image || "assets/images/mysore-pak.jpg"
+        })) : cart;
+        const totals = pendingSession
+          ? {
+              subtotal: pendingSession.order.subtotal_inr,
+              promoApplied: Boolean(pendingSession.order.promo_code),
+              discount: pendingSession.order.discount_inr,
+              delivery: pendingSession.order.delivery_inr,
+              total: pendingSession.order.total_inr
+            }
+          : computeTotals(cart, promoCode);
+
+        const defaultName = pendingSession ? pendingSession.order.customer_name : (draft.customerName || auth.user?.name || "");
+        const defaultPhone = pendingSession ? pendingSession.order.customer_phone : (draft.customerPhone || auth.user?.phone || "");
+        const defaultAddr = pendingSession ? pendingSession.order.delivery_address : (draft.deliveryAddress || "");
+        const isLockedOrder = Boolean(pendingSession);
+
+        const methods = [
+          { id: "qr", title: "Scan QR Code", sub: "Realistic QR • Shows amount only (cannot pay)", badge: "Preview" },
+          { id: "upi", title: "UPI ID / VPA", sub: "Test GPay, PhonePe or Paytm ID", badge: "Sandbox" },
+          { id: "card", title: "Credit / Debit Card", sub: "Test Visa / Mastercard simulator", badge: "Sandbox" },
+          { id: "netbanking", title: "NetBanking", sub: "Simulated Indian bank portal", badge: "Sandbox" },
+          { id: "cod", title: "Cash on Delivery", sub: "Pay cash or UPI on arrival / pickup", badge: "Offline" }
+        ];
+
+        root.innerHTML = `
+          <div class="gw-shell">
+            <aside class="gw-sidebar">
+              <div class="gw-amount-hero">
+                <span>TOTAL PAYABLE</span>
+                <strong>${UI.formatPrice(totals.total)}</strong>
+                ${isLockedOrder ? `<small>Order Ref: ${esc(pendingSession.order.order_code)}</small>` : `<small>Includes tax &amp; fresh packaging</small>`}
+              </div>
+
+              <div class="gw-items-list">
+                ${activeItems.map((i) => `
+                  <div class="gw-item-row">
+                    <img src="${esc(i.image)}" alt="${esc(i.name)}">
+                    <div>
+                      <strong>${esc(i.name)}</strong>
+                      <small>${esc(i.variantLabel)} × ${Number(i.qty)}</small>
+                    </div>
+                    <span>${UI.formatPrice(Number(i.price) * Number(i.qty))}</span>
+                  </div>
+                `).join("")}
+              </div>
+
+              ${!isLockedOrder ? `
+                <form id="payPromoForm" class="gw-promo-form">
+                  <input type="text" id="payPromoInput" value="${esc(promoCode)}" placeholder="Promo (WELCOME5)">
+                  <button type="submit">Apply</button>
+                </form>
+              ` : ""}
+
+              <div class="gw-breakup">
+                <div><span>Subtotal</span><span>${UI.formatPrice(totals.subtotal)}</span></div>
+                ${totals.promoApplied ? `<div class="gw-disc"><span>WELCOME5 (5% off)</span><span>−${UI.formatPrice(totals.discount)}</span></div>` : ""}
+                <div><span>Delivery</span><span>${totals.delivery === 0 ? "FREE" : UI.formatPrice(totals.delivery)}</span></div>
+              </div>
+
+              <div class="gw-trust-foot">
+                <span>🔒 Non-payable Test QR &amp; Sandbox — zero real money moves.</span>
+              </div>
+            </aside>
+
+            <section class="gw-stage">
+              <div class="gw-section-block">
+                <div class="gw-section-head">
+                  <h2>Customer &amp; Delivery Details</h2>
+                  ${!isLockedOrder ? `<button type="button" id="editCartFromPayBtn" class="gw-link-btn">Edit Cart</button>` : ""}
+                </div>
+                <div class="gw-customer-grid">
+                  <div class="form-group" style="margin:0;">
+                    <label for="payCustName">Full Name</label>
+                    <input type="text" id="payCustName" required value="${esc(defaultName)}" ${isLockedOrder ? "disabled" : ""} placeholder="Your name">
+                  </div>
+                  <div class="form-group" style="margin:0;">
+                    <label for="payCustPhone">Mobile Number</label>
+                    <input type="tel" id="payCustPhone" required value="${esc(defaultPhone)}" ${isLockedOrder ? "disabled" : ""} placeholder="+91 98765 43210">
+                  </div>
+                  <div class="form-group gw-addr-col" style="margin:0;">
+                    <label for="payCustAddr">Delivery Address (optional for pickup)</label>
+                    <input type="text" id="payCustAddr" value="${esc(defaultAddr)}" ${isLockedOrder ? "disabled" : ""} placeholder="Door no, street, Coimbatore">
+                  </div>
+                </div>
+              </div>
+
+              <div class="gw-section-block">
+                <h2>Select Payment Option</h2>
+                <div class="gw-methods-split">
+                  <div class="gw-method-list" role="tablist">
+                    ${methods.map((m) => `
+                      <button type="button" class="gw-method-item ${selectedMethod === m.id ? "active" : ""}" data-method="${m.id}">
+                        <div>
+                          <strong>${m.title}</strong>
+                          <small>${m.sub}</small>
+                        </div>
+                        <span class="gw-method-tag">${m.badge}</span>
+                      </button>
+                    `).join("")}
+                  </div>
+
+                  <div class="gw-method-detail">
+                    ${renderMethodBody(totals)}
+
+                    ${lastFailureMsg ? `
+                      <div class="payment-error-box" role="alert">
+                        <strong>Payment Declined:</strong> ${esc(lastFailureMsg)}
+                      </div>
+                    ` : ""}
+
+                    <div class="gw-cta-row">
+                      <button type="button" id="paySuccessBtn" class="btn-primary-green" style="flex:1;">
+                        ${selectedMethod === "cod"
+                          ? `Confirm COD Order (${UI.formatPrice(totals.total)})`
+                          : selectedMethod === "qr"
+                            ? `Confirm Test Order (${UI.formatPrice(totals.total)})`
+                            : `Pay ${UI.formatPrice(totals.total)} (Test Success)`}
+                      </button>
+                      ${selectedMethod !== "cod" ? `
+                        <button type="button" id="payFailBtn" class="remove-item-btn" style="padding:10px 14px;font-size:0.82rem;">
+                          Simulate Declined
+                        </button>
+                      ` : ""}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        `;
+
+        if (selectedMethod === "qr") {
+          loadRealQr(totals.total, pendingSession?.order?.order_code || "TEST-PREVIEW");
+        }
+
+        root.querySelectorAll(".gw-method-item").forEach((btn) => {
+          btn.onclick = () => {
+            selectedMethod = btn.dataset.method;
+            lastFailureMsg = "";
+            renderPaymentView();
+          };
+        });
+
+        root.querySelectorAll(".upi-preset").forEach((btn) => {
+          btn.onclick = () => {
+            const input = document.getElementById("payUpiId");
+            if (input) input.value = btn.dataset.upi;
+          };
+        });
+
+        root.querySelectorAll(".gw-bank-tile").forEach((btn) => {
+          btn.onclick = () => {
+            selectedBank = btn.dataset.bank;
+            const bankInput = document.getElementById("payBank");
+            if (bankInput) bankInput.value = selectedBank;
+            root.querySelectorAll(".gw-bank-tile").forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
+          };
+        });
+
+        const cardNumEl = document.getElementById("payCardNum");
+        const cardExpEl = document.getElementById("payCardExp");
+        if (cardNumEl) {
+          cardNumEl.oninput = () => {
+            const live = document.getElementById("liveCardNum");
+            if (live) live.textContent = cardNumEl.value || "•••• •••• •••• ••••";
+          };
+        }
+        if (cardExpEl) {
+          cardExpEl.oninput = () => {
+            const live = document.getElementById("liveCardExp");
+            if (live) live.textContent = `EXP ${cardExpEl.value || "MM/YY"}`;
+          };
+        }
+
+        const fillCardBtn = document.getElementById("fillTestCardBtn");
+        if (fillCardBtn) {
+          fillCardBtn.onclick = () => {
+            document.getElementById("payCardNum").value = "4111 1111 1111 1111";
+            document.getElementById("payCardExp").value = "12/29";
+            document.getElementById("payCardCvv").value = "123";
+            const ln = document.getElementById("liveCardNum");
+            const le = document.getElementById("liveCardExp");
+            if (ln) ln.textContent = "4111 1111 1111 1111";
+            if (le) le.textContent = "EXP 12/29";
+          };
+        }
+
+        const enlargeQrBtn = document.getElementById("enlargeQrBtn");
+        if (enlargeQrBtn) {
+          enlargeQrBtn.onclick = () => {
+            const qrSrc = latestQrData?.qrSvgDataUrl || latestQrData?.qrDataUrl || "";
+            if (!qrSrc) {
+              UI.showToast("QR is still loading.");
+              return;
+            }
+            const modal = document.getElementById("qrScanModal");
+            const box = document.getElementById("qrScanModalContent");
+            box.innerHTML = `
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <h3 style="font-family:var(--font-serif);font-size:1.25rem;">Scan Test Payment QR</h3>
+                <button type="button" class="close-icon-btn" id="closeQrScanModal">✕</button>
+              </div>
+              <div style="background:#FFFFFF;border:1px solid var(--border-soft);border-radius:16px;padding:18px;text-align:center;">
+                <img src="${qrSrc}" alt="Large Scannable Test QR" style="width:300px;max-width:100%;height:auto;margin:0 auto 12px;display:block;">
+                <div class="gw-qr-amount">${UI.formatPrice(totals.total)}</div>
+                <div class="gw-qr-nonpay-tag" style="display:inline-block;margin-top:6px;">VIEW AMOUNT ONLY • PAYMENT DISABLED</div>
+              </div>
+            `;
+            modal.classList.add("open");
+            document.getElementById("closeQrScanModal").onclick = () => modal.classList.remove("open");
+            modal.onclick = (e) => { if (e.target.id === "qrScanModal") modal.classList.remove("open"); };
+          };
+        }
+
+        const simScanBtn = document.getElementById("simScanQrBtn");
+        if (simScanBtn) {
+          simScanBtn.onclick = () => {
+            const modal = document.getElementById("qrScanModal");
+            const box = document.getElementById("qrScanModalContent");
+            const decoded = latestQrData?.payloadText || [
+              "SHRI HARI SWEETS",
+              `Amount Due: INR ${totals.total.toFixed(2)}`,
+              `Ref: ${pendingSession?.order?.order_code || "TEST-PREVIEW"}`,
+              "VIEW ONLY - NOT PAYABLE"
+            ].join("\n");
+            box.innerHTML = `
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <h3 style="font-family:var(--font-serif);font-size:1.25rem;">Scanned QR Preview</h3>
+                <button type="button" class="close-icon-btn" id="closeQrScanModal">✕</button>
+              </div>
+              <div class="cream-card" style="padding:14px;margin-bottom:12px;">
+                <div style="font-size:0.76rem;font-weight:700;color:var(--green-primary);text-transform:uppercase;margin-bottom:6px;">Decoded Output Seen by Customer Camera</div>
+                <pre style="white-space:pre-wrap;font-family:var(--font-sans);font-size:0.86rem;line-height:1.5;color:var(--ink-heading);">${esc(decoded)}</pre>
+              </div>
+              <div style="background:#FFF3D1;border:1px solid #EBD391;border-radius:10px;padding:10px 12px;font-size:0.82rem;color:#6B4400;">
+                <strong>Payment Blocked:</strong> Scanning this QR displays the amount (${UI.formatPrice(totals.total)}) only—it does not open UPI transfer or charge any money.
+              </div>
+            `;
+            modal.classList.add("open");
+            document.getElementById("closeQrScanModal").onclick = () => modal.classList.remove("open");
+            modal.onclick = (e) => { if (e.target.id === "qrScanModal") modal.classList.remove("open"); };
+          };
+        }
+
+        const editCartBtn = document.getElementById("editCartFromPayBtn");
+        if (editCartBtn) {
+          editCartBtn.onclick = UI.openCart;
+        }
+
+        const promoForm = document.getElementById("payPromoForm");
+        if (promoForm) {
+          promoForm.onsubmit = (e) => {
+            e.preventDefault();
+            const code = document.getElementById("payPromoInput").value.trim().toUpperCase();
+            UI.setPromoCode(code === "WELCOME5" ? "WELCOME5" : "");
+            const nextDraft = UI.getCheckoutDraft() || {};
+            nextDraft.promoCode = UI.getPromoCode();
+            UI.setCheckoutDraft(nextDraft);
+            UI.showToast(code === "WELCOME5" ? "Promo WELCOME5 applied!" : "Promo cleared.");
+            renderPaymentView();
+          };
+        }
+
+        function collectMethodDetails() {
+          if (selectedMethod === "qr") {
+            return { upiId: "qr-preview@sandbox" };
+          }
+          if (selectedMethod === "upi") {
+            return { upiId: (document.getElementById("payUpiId")?.value || "").trim() };
+          }
+          if (selectedMethod === "card") {
+            return {
+              cardNumber: (document.getElementById("payCardNum")?.value || "").trim(),
+              expiry: (document.getElementById("payCardExp")?.value || "").trim(),
+              cvv: (document.getElementById("payCardCvv")?.value || "").trim()
+            };
+          }
+          if (selectedMethod === "netbanking") {
+            return { bank: (document.getElementById("payBank")?.value || selectedBank).trim() };
+          }
+          return {};
+        }
+
+        async function runSandboxCheckout(desiredOutcome) {
+          const payBtn = document.getElementById("paySuccessBtn");
+          const failBtn = document.getElementById("payFailBtn");
+          const customerName = (document.getElementById("payCustName")?.value || "").trim();
+          const customerPhone = (document.getElementById("payCustPhone")?.value || "").trim();
+          const deliveryAddress = (document.getElementById("payCustAddr")?.value || "").trim();
+          // DB stores 'upi' for QR/UPI so SQLite payment_method CHECK stays compatible
+          const apiMethod = selectedMethod === "qr" ? "upi" : selectedMethod;
+
+          if (payBtn) payBtn.disabled = true;
+          if (failBtn) failBtn.disabled = true;
+
+          try {
+            if (selectedMethod === "cod" && pendingSession) {
+              const codRes = await UI.apiFetch("/payments/switch-cod", {
+                method: "POST",
+                body: JSON.stringify({
+                  orderId: pendingSession.order.id,
+                  gatewayOrderId: pendingSession.gatewayOrderId,
+                  sessionToken: pendingSession.sessionToken
+                })
+              });
+              completedOrder = codRes.data;
+              pendingSession = null;
+              UI.clearCart();
+              UI.showToast(`Order ${completedOrder.order_code} confirmed (Cash on Delivery)!`);
+              renderReceipt();
+              return;
+            }
+
+            if (!pendingSession) {
+              const createRes = await UI.apiFetch("/payments/create-session", {
+                method: "POST",
+                body: JSON.stringify({
+                  customerName,
+                  customerPhone,
+                  deliveryAddress,
+                  promoCode,
+                  paymentMethod: apiMethod,
+                  items: cart.map((i) => ({
+                    productId: i.productId,
+                    variantIdx: i.variantIdx,
+                    qty: i.qty
+                  }))
+                })
+              });
+
+              if (selectedMethod === "cod") {
+                completedOrder = createRes.data;
+                UI.clearCart();
+                UI.showToast(`Order ${completedOrder.order_code} confirmed (Cash on Delivery)!`);
+                renderReceipt();
+                return;
+              }
+
+              pendingSession = {
+                order: createRes.data,
+                gatewayOrderId: createRes.session.gatewayOrderId,
+                sessionToken: createRes.session.sessionToken
+              };
+            }
+
+            const details = collectMethodDetails();
+            let outcome = desiredOutcome;
+            if (selectedMethod === "upi" && String(details.upiId || "").toLowerCase() === "fail@upi") {
+              outcome = "fail";
+            }
+
+            const verifyRes = await UI.apiFetch("/payments/verify", {
+              method: "POST",
+              body: JSON.stringify({
+                orderId: pendingSession.order.id,
+                gatewayOrderId: pendingSession.gatewayOrderId,
+                sessionToken: pendingSession.sessionToken,
+                paymentMethod: apiMethod,
+                outcome,
+                methodDetails: details
+              })
+            });
+
+            if (verifyRes.verified) {
+              completedOrder = verifyRes.data;
+              pendingSession = null;
+              lastFailureMsg = "";
+              UI.clearCart();
+              UI.showToast(`Payment successful! Order ${completedOrder.order_code} confirmed.`);
+              renderReceipt();
+            } else {
+              pendingSession.order = verifyRes.data;
+              lastFailureMsg = `Sandbox ${selectedMethod.toUpperCase()} payment was declined for order ${verifyRes.data.order_code}. Retry or choose Cash on Delivery.`;
+              UI.showToast("Sandbox payment declined.");
+              renderPaymentView();
+            }
+          } catch (err) {
+            UI.showToast(err.message || "Payment error occurred.");
+            if (payBtn) payBtn.disabled = false;
+            if (failBtn) failBtn.disabled = false;
+          }
+        }
+
+        document.getElementById("paySuccessBtn").onclick = () => runSandboxCheckout("success");
+        const failBtnEl = document.getElementById("payFailBtn");
+        if (failBtnEl) {
+          failBtnEl.onclick = () => runSandboxCheckout("fail");
+        }
+      }
+
+      renderPaymentView();
+    })();
+  </script>
+</body>
+</html>

@@ -126,17 +126,23 @@
                         <th>Order Code</th>
                         <th>Customer</th>
                         <th>Items</th>
-                        <th>Total</th>
+                        <th>Total &amp; Payment</th>
                         <th>Status</th>
                       </tr>
                     </thead>
                     <tbody>
-                      ${res.data.map((o) => `
+                      ${res.data.map((o) => {
+                        const payBadge = UI.formatPaymentBadge(o);
+                        return `
                         <tr>
                           <td><strong>${esc(o.order_code)}</strong><br><small>${esc(o.created_at)}</small></td>
                           <td>${esc(o.customer_name)}<br><small>${esc(o.customer_phone)}</small>${o.delivery_address ? `<br><small>${esc(o.delivery_address)}</small>` : ""}</td>
                           <td>${o.items.map((i) => `${esc(i.product_name)} (${esc(i.variant_label)}) × ${Number(i.qty)}`).join("<br>")}</td>
-                          <td><strong>${UI.formatPrice(o.total_inr)}</strong></td>
+                          <td>
+                            <strong>${UI.formatPrice(o.total_inr)}</strong><br>
+                            <span class="payment-badge ${payBadge.cls}" style="margin-top:4px;display:inline-block;">${esc(payBadge.label)}</span>
+                            ${o.gateway_payment_id ? `<br><small style="color:var(--ink-muted);">${esc(o.gateway_payment_id)}</small>` : ""}
+                          </td>
                           <td>
                             <select class="sort-select order-status-sel" data-order-id="${Number(o.id)}" data-prev-status="${esc(o.status)}">
                               ${["pending", "preparing", "dispatched", "delivered", "cancelled"].map((st) => `
@@ -145,7 +151,8 @@
                             </select>
                           </td>
                         </tr>
-                      `).join("")}
+                      `;
+                      }).join("")}
                     </tbody>
                   </table>
                 </div>

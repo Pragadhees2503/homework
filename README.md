@@ -15,6 +15,7 @@ A full-stack e-commerce storefront and store management portal for **Shri Hari S
 - **Versioned REST API (`/api/v1`)**:
   - JWT authentication & registration (`/api/v1/auth`), Role-Based Access Control (`admin`, `staff`, `customer`), server-side order pricing, catalog pagination/search/filtering, and rate limiting.
   - Persistent SQLite database (`data/shrihari.db`) via Node's built-in `node:sqlite`.
+- **Test Payment Sandbox (`payment.html`)**: Simulated checkout screen supporting UPI/QR (`success@upi` / `fail@upi`), test cards, NetBanking, Cash on Delivery, payment failure retry, and server-side HMAC signature verification (`/api/v1/payments`).
 - **Customer Order History (`orders.html`)**: Dedicated header **Orders** button showing active order progress and moving delivered orders automatically into **Completed Orders** (with one-click reorder).
 - **Store Management Dashboard (`admin.html`)**: View and update order statuses, create/archive catalog products (`admin` only), and review gifting inquiries & contact messages.
 
@@ -49,6 +50,7 @@ A full-stack e-commerce storefront and store management portal for **Shri Hari S
 ├── gifting.html
 ├── index.html
 ├── orders.html
+├── payment.html
 ├── product.html
 ├── story.html
 ├── package.json

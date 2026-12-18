@@ -6,6 +6,7 @@ const { apiLimiter } = require("./middleware/rateLimiter");
 const authRoutes = require("./routes/v1/auth.routes");
 const catalogRoutes = require("./routes/v1/catalog.routes");
 const ordersRoutes = require("./routes/v1/orders.routes");
+const paymentsRoutes = require("./routes/v1/payments.routes");
 const inquiriesRoutes = require("./routes/v1/inquiries.routes");
 
 function createApp(dbPath) {
@@ -40,6 +41,7 @@ function createApp(dbPath) {
   v1.use("/auth", authRoutes);
   v1.use("/", catalogRoutes);
   v1.use("/orders", ordersRoutes);
+  v1.use("/payments", paymentsRoutes);
   v1.use("/inquiries", inquiriesRoutes);
 
   app.use("/api/v1", v1);

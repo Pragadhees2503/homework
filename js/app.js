@@ -4,6 +4,7 @@
   const AUTH_KEY = "shrihari_auth_v1";
   const SAVED_LOGIN_KEY = "shrihari_saved_login_v1";
   const PROMO_KEY = "shrihari_promo_v1";
+  const CHECKOUT_DRAFT_KEY = "shrihari_checkout_draft_v1";
 
   const IS_HTTP =
     window.location.protocol === "http:" || window.location.protocol === "https:";
@@ -115,7 +116,7 @@
 
   function signOut(opts = {}) {
     setAuth(null);
-    showToast("Signed out.");
+    showToast("Logged out.");
     closeAccountModal();
     if (opts.redirectHome !== false) {
       const p = window.location.pathname || "";
@@ -173,6 +174,47 @@
     localStorage.setItem(CART_KEY, JSON.stringify(cart));
     updateCartBadge();
     renderCartDrawer();
+  }
+
+  function clearCart() {
+    localStorage.removeItem(CART_KEY);
+    localStorage.removeItem(PROMO_KEY);
+    localStorage.removeItem(CHECKOUT_DRAFT_KEY);
+    updateCartBadge();
+    renderCartDrawer();
+  }
+
+  function getPromoCode() {
+    return (localStorage.getItem(PROMO_KEY) || "").trim().toUpperCase();
+  }
+
+  function setPromoCode(code) {
+    const clean = String(code || "").trim().toUpperCase();
+    if (clean) localStorage.setItem(PROMO_KEY, clean);
+    else localStorage.removeItem(PROMO_KEY);
+  }
+
+  function getCheckoutDraft() {
+    try {
+      const raw = localStorage.getItem(CHECKOUT_DRAFT_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  function setCheckoutDraft(draft) {
+    if (draft) localStorage.setItem(CHECKOUT_DRAFT_KEY, JSON.stringify(draft));
+    else localStorage.removeItem(CHECKOUT_DRAFT_KEY);
+  }
+
+  function formatPaymentBadge(order) {
+    const ps = String(order?.payment_status || "unpaid").toLowerCase();
+    const pm = String(order?.payment_method || "cod").toUpperCase();
+    if (ps === "paid") return { label: `✓ Paid (${pm})`, cls: "pay-paid" };
+    if (ps === "failed") return { label: `✕ Payment Failed (${pm})`, cls: "pay-failed" };
+    if (ps === "pending") return { label: `Pending (${pm})`, cls: "pay-pending" };
+    return { label: "Cash on Delivery", cls: "pay-cod" };
   }
 
   function addToCart(productId, variantIdx = 0, qty = 1) {
@@ -359,13 +401,16 @@
 
   function updateHeaderAccountState() {
     const auth = getAuth();
+    const isSignedIn = Boolean(auth.token && auth.user);
     const accountBtn = document.getElementById("headerAccountBtn");
     const adminLink = document.getElementById("headerAdminLink");
     const mobileAdminLink = document.getElementById("mobileAdminLink");
-    const isStaffOrAdmin = auth.user && ["admin", "staff"].includes(auth.user.role);
+    const isStaffOrAdmin = isSignedIn && ["admin", "staff"].includes(auth.user.role);
 
     if (accountBtn) {
-      accountBtn.textContent = auth.user ? auth.user.name.split(" ")[0] : "Account";
+      accountBtn.textContent = isSignedIn ? "Logout" : "Login";
+      accountBtn.setAttribute?.("aria-label", isSignedIn ? "Logout" : "Login");
+      accountBtn.onclick = isSignedIn ? () => signOut({ redirectHome: true }) : openAccountModal;
     }
     if (adminLink) {
       adminLink.style.display = isStaffOrAdmin ? "inline-flex" : "none";
@@ -401,9 +446,9 @@
               ${
                 isStaffOrAdmin
                   ? `<span class="header-pill-btn" style="cursor:default;">${escapeHTML(auth.user.name)} (${escapeHTML(auth.user.role.toUpperCase())})</span>
-                     <button type="button" class="header-cart-btn" id="headerAdminSignOutBtn">Sign Out</button>`
+                     <button type="button" class="header-cart-btn" id="headerAdminSignOutBtn">Logout</button>`
                   : `<a href="index.html" class="header-pill-btn">Back to Store</a>
-                     <button type="button" class="header-cart-btn" id="headerAccountBtn">Sign In</button>`
+                     <button type="button" class="header-cart-btn" id="headerAccountBtn">Login</button>`
               }
             </div>
           </div>
@@ -414,14 +459,11 @@
       if (adminSignOut) {
         adminSignOut.onclick = () => signOut({ redirectHome: true });
       }
-      const accBtn = document.getElementById("headerAccountBtn");
-      if (accBtn) {
-        accBtn.onclick = openAccountModal;
-      }
 
       const footerRoot = document.getElementById("footerRoot");
       if (footerRoot) footerRoot.innerHTML = "";
       ensureFloatingChrome(true);
+      updateHeaderAccountState();
       return;
     }
 
@@ -447,10 +489,7 @@
 
             <nav class="main-nav" aria-label="Main navigation">
               <a href="index.html" class="${activeNav === "home" ? "active" : ""}">Home</a>
-              <a href="category.html?cat=all" class="${activeNav === "collection" ? "active" : ""}">Collections</a>
-              <a href="gifting.html" class="${activeNav === "gifting" ? "active" : ""}">Gifting</a>
-              <a href="story.html" class="${activeNav === "story" ? "active" : ""}">Our Story</a>
-              <a href="blog.html" class="${activeNav === "blog" ? "active" : ""}">Blog</a>
+              <a href="category.html?cat=all" class="${activeNav === "collection" ? "active" : ""}">Category</a>
               <a href="contact.html" class="${activeNav === "contact" ? "active" : ""}">Contact</a>
               <a href="admin.html" id="headerAdminLink" style="display:none;">Dashboard</a>
             </nav>
@@ -461,7 +500,7 @@
                 <button type="submit" aria-label="Search">Search</button>
               </form>
               <a href="orders.html" class="header-pill-btn ${activeNav === "orders" ? "active" : ""}" id="headerOrdersBtn">Orders</a>
-              <button type="button" class="header-pill-btn" id="headerAccountBtn">Account</button>
+              <button type="button" class="header-pill-btn" id="headerAccountBtn">Login</button>
               <button type="button" class="header-cart-btn" id="headerCartBtn" aria-label="Open cart">
                 <span>Cart</span>
                 <span class="cart-count-badge" style="display:none;">0</span>
@@ -470,10 +509,7 @@
           </div>
           <nav class="mobile-drawer" id="mobileDrawer" aria-label="Mobile navigation">
             <a href="index.html">Home</a>
-            <a href="category.html?cat=all">Collections</a>
-            <a href="gifting.html">Gifting</a>
-            <a href="story.html">Our Story</a>
-            <a href="blog.html">Blog</a>
+            <a href="category.html?cat=all">Category</a>
             <a href="contact.html">Contact</a>
             <a href="orders.html">Orders</a>
             <a href="admin.html" id="mobileAdminLink" style="display:none;">Store Dashboard</a>
@@ -509,7 +545,6 @@
       }
 
       document.getElementById("headerCartBtn").onclick = openCart;
-      document.getElementById("headerAccountBtn").onclick = openAccountModal;
     }
 
     const footerRoot = document.getElementById("footerRoot");
@@ -712,7 +747,7 @@
         <input type="text" id="chkName" required placeholder="Your full name" value="${escapeHTML(auth.user?.name || "")}">
         <input type="tel" id="chkPhone" required placeholder="Mobile number" value="${escapeHTML(auth.user?.phone || "")}">
         <input type="text" id="chkAddr" placeholder="Delivery address (optional for pickup)">
-        <button type="submit" id="placeOrderBtn" class="btn-primary-green" style="width:100%;">Place Order</button>
+        <button type="submit" id="placeOrderBtn" class="btn-primary-green" style="width:100%;">Proceed to Payment</button>
       </form>
       <a href="${waHref}" target="_blank" rel="noopener" class="btn-yellow" style="width:100%;margin-top:8px;">Order via WhatsApp</a>
     `;
@@ -730,41 +765,21 @@
       renderCartDrawer();
     };
 
-    document.getElementById("checkoutForm").onsubmit = async (e) => {
+    document.getElementById("checkoutForm").onsubmit = (e) => {
       e.preventDefault();
-      const btn = document.getElementById("placeOrderBtn");
       const customerName = document.getElementById("chkName").value.trim();
       const customerPhone = document.getElementById("chkPhone").value.trim();
       const deliveryAddress = document.getElementById("chkAddr").value.trim();
-      const promoCode = localStorage.getItem(PROMO_KEY) || "";
+      const promoCode = getPromoCode();
 
-      if (btn) btn.disabled = true;
-      try {
-        const res = await apiFetch("/orders", {
-          method: "POST",
-          body: JSON.stringify({
-            customerName,
-            customerPhone,
-            deliveryAddress,
-            promoCode,
-            items: cart.map((i) => ({
-              productId: i.productId,
-              variantIdx: i.variantIdx,
-              qty: i.qty
-            }))
-          })
-        });
-        localStorage.removeItem(CART_KEY);
-        localStorage.removeItem(PROMO_KEY);
-        updateCartBadge();
-        renderCartDrawer();
-        closeCart();
-        showToast(`Order ${res.data.order_code} placed successfully!`);
-      } catch (err) {
-        showToast(err.message || "Could not place order.");
-      } finally {
-        if (btn) btn.disabled = false;
-      }
+      setCheckoutDraft({
+        customerName,
+        customerPhone,
+        deliveryAddress,
+        promoCode
+      });
+      closeCart();
+      window.location.href = "payment.html";
     };
   }
 
@@ -1022,6 +1037,13 @@
     getUSPIcon,
     buildProductCardHTML,
     bindProductCards,
+    getCart,
+    clearCart,
+    getPromoCode,
+    setPromoCode,
+    getCheckoutDraft,
+    setCheckoutDraft,
+    formatPaymentBadge,
     addToCart,
     openCart,
     closeCart,

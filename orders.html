@@ -63,6 +63,7 @@
 
       function renderOrderCard(order) {
         const meta = statusMeta(order.status);
+        const payBadge = UI.formatPaymentBadge(order);
         const completed = isCompletedStatus(order.status);
         const items = Array.isArray(order.items) ? order.items : [];
         const steps = ["Pending", "Preparing", "Dispatched", "Completed"];
@@ -95,6 +96,7 @@
             </ul>
 
             <div class="order-card-meta">
+              <div><strong>Payment:</strong> <span class="payment-badge ${payBadge.cls}">${esc(payBadge.label)}</span>${order.gateway_payment_id ? ` <small style="color:var(--ink-muted);">(${esc(order.gateway_payment_id)})</small>` : ""}</div>
               ${order.delivery_address ? `<div><strong>Delivery:</strong> ${esc(order.delivery_address)}</div>` : ""}
               ${order.promo_code ? `<div><strong>Promo:</strong> ${esc(order.promo_code)} (−${UI.formatPrice(order.discount_inr)})</div>` : ""}
               <div><strong>Delivery Fee:</strong> ${Number(order.delivery_inr) === 0 ? "FREE" : UI.formatPrice(order.delivery_inr)}</div>

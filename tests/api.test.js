@@ -301,3 +301,124 @@ test("Public inquiries and staff/admin read RBAC", async () => {
   assert.equal(contactList.status, 200);
   assert.equal(contactList.json.data[0].name, "Karthik");
 });
+
+test("Sandbox payment create-session, HMAC verification, retry, and switch-cod", async () => {
+  const custLogin = await req("/api/v1/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email: "customer@shriharisweets.in", password: process.env.CUSTOMER_SEED_PASSWORD || "Sweet@1999" })
+  });
+  assert.equal(custLogin.status, 200);
+
+  // Create UPI sandbox session (2 x 340 = 680 -> free delivery)
+  const sessionRes = await req("/api/v1/payments/create-session", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${custLogin.json.token}` },
+    body: JSON.stringify({
+      customerName: "Priya Demo",
+      customerPhone: "+91 98765 43210",
+      deliveryAddress: "Keeranatham",
+      paymentMethod: "upi",
+      items: [{ productId: "kaju-dryfruit-rolls", variantIdx: 0, qty: 2 }]
+    })
+  });
+  assert.equal(sessionRes.status, 201);
+  assert.equal(sessionRes.json.mode, "sandbox");
+  assert.equal(sessionRes.json.data.total_inr, 680);
+  assert.equal(sessionRes.json.data.payment_status, "pending");
+  const { id: orderId } = sessionRes.json.data;
+  const { gatewayOrderId, sessionToken } = sessionRes.json.session;
+
+  // Tampered signature must fail
+  const badSig = await req("/api/v1/payments/verify", {
+    method: "POST",
+    body: JSON.stringify({
+      orderId,
+      gatewayOrderId,
+      sessionToken: "00".repeat(32),
+      paymentMethod: "upi",
+      outcome: "success",
+      methodDetails: { upiId: "success@upi" }
+    })
+  });
+  assert.equal(badSig.status, 400);
+
+  // Simulate payment failure
+  const failRes = await req("/api/v1/payments/verify", {
+    method: "POST",
+    body: JSON.stringify({
+      orderId,
+      gatewayOrderId,
+      sessionToken,
+      paymentMethod: "upi",
+      outcome: "fail"
+    })
+  });
+  assert.equal(failRes.status, 200);
+  assert.equal(failRes.json.verified, false);
+  assert.equal(failRes.json.data.payment_status, "failed");
+
+  // Retry and succeed with card
+  const okRes = await req("/api/v1/payments/verify", {
+    method: "POST",
+    body: JSON.stringify({
+      orderId,
+      gatewayOrderId,
+      sessionToken,
+      paymentMethod: "card",
+      outcome: "success",
+      methodDetails: { cardNumber: "4111 1111 1111 1111", expiry: "12/29", cvv: "123" }
+    })
+  });
+  assert.equal(okRes.status, 200);
+  assert.equal(okRes.json.verified, true);
+  assert.equal(okRes.json.data.payment_status, "paid");
+  assert.equal(okRes.json.data.payment_method, "card");
+  assert.ok(okRes.json.data.gateway_payment_id.startsWith("SBX_PAY_"));
+
+  // Re-verifying paid order rejected
+  const dupPay = await req("/api/v1/payments/verify", {
+    method: "POST",
+    body: JSON.stringify({
+      orderId,
+      gatewayOrderId,
+      sessionToken,
+      paymentMethod: "card",
+      outcome: "success",
+      methodDetails: { cardNumber: "4111 1111 1111 1111", expiry: "12/29", cvv: "123" }
+    })
+  });
+  assert.equal(dupPay.status, 409);
+
+  // Create another sandbox order, fail it, then switch-cod
+  const s2 = await req("/api/v1/payments/create-session", {
+    method: "POST",
+    body: JSON.stringify({
+      customerName: "Walkin Guest",
+      customerPhone: "+91 98765 12345",
+      paymentMethod: "upi",
+      items: [{ productId: "ghee-mysore-pak", variantIdx: 0, qty: 1 }]
+    })
+  });
+  assert.equal(s2.status, 201);
+  const sw = await req("/api/v1/payments/switch-cod", {
+    method: "POST",
+    body: JSON.stringify({
+      orderId: s2.json.data.id,
+      gatewayOrderId: s2.json.session.gatewayOrderId,
+      sessionToken: s2.json.session.sessionToken
+    })
+  });
+  assert.equal(sw.status, 200);
+  assert.equal(sw.json.data.payment_method, "cod");
+  assert.equal(sw.json.data.payment_status, "unpaid");
+
+  // Realistic non-payable QR code generation
+  const qrRes = await req("/api/v1/payments/qr?amount=480&orderCode=SHS-TEST99");
+  assert.equal(qrRes.status, 200);
+  assert.equal(qrRes.json.payable, false);
+  assert.equal(qrRes.json.amountInr, 480);
+  assert.ok(qrRes.json.qrDataUrl.startsWith("data:image/png;base64,"));
+  assert.ok(qrRes.json.qrSvgDataUrl.startsWith("data:image/svg+xml;base64,"));
+  assert.ok(qrRes.json.payloadText.includes("INR 480.00"));
+  assert.ok(!qrRes.json.payloadText.toLowerCase().startsWith("upi://pay"));
+});

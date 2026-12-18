@@ -78,6 +78,11 @@ function initDb(dbPath) {
       discount_inr REAL NOT NULL DEFAULT 0,
       delivery_inr REAL NOT NULL DEFAULT 0,
       total_inr REAL NOT NULL,
+      payment_method TEXT NOT NULL DEFAULT 'cod' CHECK(payment_method IN ('upi', 'card', 'netbanking', 'cod')),
+      payment_status TEXT NOT NULL DEFAULT 'unpaid' CHECK(payment_status IN ('unpaid', 'pending', 'paid', 'failed')),
+      gateway_order_id TEXT NOT NULL DEFAULT '',
+      gateway_payment_id TEXT NOT NULL DEFAULT '',
+      paid_at TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'preparing', 'dispatched', 'delivered', 'cancelled')),
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -111,8 +116,25 @@ function initDb(dbPath) {
   `);
 
   seedInitialData(db);
+  ensureOrderPaymentColumns(db);
   dbInstance = db;
   return db;
+}
+
+function ensureOrderPaymentColumns(db) {
+  const cols = new Set(db.prepare("PRAGMA table_info(orders)").all().map((c) => c.name));
+  const additions = [
+    ["payment_method", "TEXT NOT NULL DEFAULT 'cod'"],
+    ["payment_status", "TEXT NOT NULL DEFAULT 'unpaid'"],
+    ["gateway_order_id", "TEXT NOT NULL DEFAULT ''"],
+    ["gateway_payment_id", "TEXT NOT NULL DEFAULT ''"],
+    ["paid_at", "TEXT NOT NULL DEFAULT ''"]
+  ];
+  for (const [col, def] of additions) {
+    if (!cols.has(col)) {
+      db.exec(`ALTER TABLE orders ADD COLUMN ${col} ${def};`);
+    }
+  }
 }
 
 function seedInitialData(db) {
